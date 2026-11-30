@@ -1,5 +1,5 @@
 import type {
-  Alert, Audit, Call, CheckIn, Appointment, Consent, Digest, Elder, Family, FamilyCall, Medication, MedLog, Member, Memory, Message, Need, Nudge, Occasion, Vital, Reminder, Turn, Story, StoryAsk, GameResult,
+  Alert, Audit, Call, CheckIn, Appointment, Consent, Digest, Elder, Family, FamilyCall, Medication, MedLog, Member, Memory, Message, Need, Nudge, Occasion, Vital, Reminder, Turn, Story, StoryAsk, GameResult, Vendor, Errand,
 } from "@kaiseho/shared";
 import { env } from "../env";
 import { DynamoRepo } from "./dynamoRepo";
@@ -75,6 +75,15 @@ export interface Repo {
   listStoryAsks(elderId: string): Promise<StoryAsk[]>;
   putGame(g: GameResult): Promise<void>;
   listGames(elderId: string, sinceDate?: string): Promise<GameResult[]>;
+  // errands: her saved shops and the calls KaiseHo makes to them
+  putVendor(v: Vendor): Promise<void>;
+  getVendor(familyId: string, vendorId: string): Promise<Vendor | undefined>;
+  listVendors(familyId: string): Promise<Vendor[]>;
+  deleteVendor(familyId: string, vendorId: string): Promise<void>;
+  putErrand(e: Errand): Promise<void>;
+  getErrand(elderId: string, errandId: string): Promise<Errand | undefined>;
+  listErrands(elderId: string): Promise<Errand[]>;
+  getErrandByConversation(conversationId: string): Promise<Errand | undefined>;
 
   // memories
   putMemory(m: Memory): Promise<void>;

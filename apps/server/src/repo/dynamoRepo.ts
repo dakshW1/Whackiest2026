@@ -4,7 +4,7 @@ import {
   type QueryCommandInput,
 } from "@aws-sdk/lib-dynamodb";
 import type {
-  Alert, Audit, Call, CheckIn, Appointment, Consent, Digest, Elder, Family, FamilyCall, Medication, MedLog, Member, Memory, Message, Need, Nudge, Occasion, Reminder, Turn, Vital, Story, StoryAsk, GameResult,
+  Alert, Audit, Call, CheckIn, Appointment, Consent, Digest, Elder, Family, FamilyCall, Medication, MedLog, Member, Memory, Message, Need, Nudge, Occasion, Reminder, Turn, Vital, Story, StoryAsk, GameResult, Vendor, Errand,
 } from "@kaiseho/shared";
 import { env } from "../env";
 import type { Repo } from "./index";
@@ -13,11 +13,11 @@ import type { Repo } from "./index";
  * DynamoDB implementation of Repo (Phase 4). Single-table design, region ap-south-1 (data in India).
  *
  *   pk                 sk                          gsi1pk               gsi1sk
- *   FAMILY#f           META | MEMBER#m | OCC#id
+ *   FAMILY#f           META | MEMBER#m | OCC#id | VENDOR#id
  *   ELDERS             ELDER#e  (index of every elder, for schedulers)
  *   ELDER#e            META                        FAMILY#f             ELDER#e
  *   ELDER#e            MED#id | MEDLOG#date#med#slot | CHECKIN#call | CALL#call | MEM#id | MSG#id
- *                      VITAL#date#id | NEED#id
+ *                      VITAL#date#id | NEED#id | ERRAND#id (gsi1: CONV#latestConversation / ERRAND)
  *                      AUDIT#ts#seq | CONSENT#ts | REM#id | FCALL#at#id | NUDGE#id | DIGEST#id
  *   CALL#call          TURNS  (ttl = purgeAt, DynamoDB TTL also deletes it)
  *   ALERT#id           META                        FAMILY#f             ALERT#createdAt#id
@@ -121,6 +121,17 @@ export class DynamoRepo implements Repo {
   async listGames(elderId: string, sinceDate?: string) {
     return (await this.byPrefix<GameResult>(`ELDER#${elderId}`, "GAME#")).filter((g) => !sinceDate || g.date >= sinceDate).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
+  async putVendor(v: Vendor) { await this.put({ pk: `FAMILY#${v.familyId}`, sk: `VENDOR#${v.vendorId}`, _t: "vendor" }, v); }
+  async getVendor(familyId: string, vendorId: string) { return this.get<Vendor>(`FAMILY#${familyId}`, `VENDOR#${vendorId}`); }
+  async listVendors(familyId: string) { return (await this.byPrefix<Vendor>(`FAMILY#${familyId}`, "VENDOR#")).sort((a, b) => a.createdAt.localeCompare(b.createdAt)); }
+  async deleteVendor(familyId: string, vendorId: string) { await this.deleteKeys([{ pk: `FAMILY#${familyId}`, sk: `VENDOR#${vendorId}` }]); }
+  async putErrand(e: Errand) {
+    const conv = [...e.attempts].reverse().find((x) => x.conversationId)?.conversationId;
+    await this.put({ pk: `ELDER#${e.elderId}`, sk: `ERRAND#${e.errandId}`, _t: "errand", ...(conv ? { gsi1pk: `CONV#${conv}`, gsi1sk: "ERRAND" } : {}) }, e);
+  }
+  async getErrand(elderId: string, id: string) { return this.get<Errand>(`ELDER#${elderId}`, `ERRAND#${id}`); }
+  async listErrands(elderId: string) { return (await this.byPrefix<Errand>(`ELDER#${elderId}`, "ERRAND#")).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); }
+  async getErrandByConversation(conversationId: string) { return (await this.byGsi<Errand>(`CONV#${conversationId}`, "ERRAND"))[0]; }
   async putNeed(n: Need) { await this.put({ pk: `ELDER#${n.elderId}`, sk: `NEED#${n.needId}`, _t: "need" }, n); }
   async getNeed(elderId: string, needId: string) { return this.get<Need>(`ELDER#${elderId}`, `NEED#${needId}`); }
   async listNeeds(elderId: string) { return (await this.byPrefix<Need>(`ELDER#${elderId}`, "NEED#")).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); }

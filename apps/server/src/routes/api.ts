@@ -39,6 +39,7 @@ import { llmTranscribe } from "../engine/llm";
 import { askStory, storyBook } from "../packs/kaiseho/stories";
 import { mindSummary } from "../packs/kaiseho/mindgym";
 import { putBlob } from "../engine/storage";
+import * as errands from "../packs/kaiseho/errands";
 
 /** Dashboard REST API (plan.md Section 12.1). Family-scoped; every output via filterForFamily. */
 export const api = new Hono();
@@ -57,7 +58,7 @@ api.onError((err, c) => {
 });
 
 api.get("/health/integrations", (c) => c.json({
-  elevenlabs: elevenLabsReady(), briefing: elevenLabsReady(env.ELEVENLABS_BRIEFING_AGENT_ID), telegram: telegramEnabled(),
+  elevenlabs: elevenLabsReady(), briefing: elevenLabsReady(env.ELEVENLABS_BRIEFING_AGENT_ID), errands: elevenLabsReady(env.ELEVENLABS_ERRAND_AGENT_ID), telegram: telegramEnabled(),
   llm: llmEnabled() ? env.LLM_PROVIDER : "rules", dataStore: env.DATA_STORE, region: "ap-south-1 (planned)", demoMode: env.DEMO_MODE,
 }));
 
@@ -337,6 +338,55 @@ api.post("/elders/:id/needs/:nid/:action{claim|done}", async (c) => {
   const n = c.req.param("action") === "done" ? await completeNeed(e, c.req.param("nid"), by) : await claimNeed(e, c.req.param("nid"), by);
   return c.json({ ok: true, need: n });
 });
+
+// ---------- errands: KaiseHo phones her saved shops (docs/errands.md) ----------
+const VendorKindZ = z.enum(["gas", "chemist", "grocery", "repair", "lab", "driver", "other"]);
+const hhmm = z.string().regex(/^\d{2}:\d{2}$/);
+api.get("/elders/:id/errands", async (c) => c.json(await errands.errandsSummary(await elderOr404(c.req.param("id")))));
+api.post("/elders/:id/vendors", async (c) => {
+  const e = await elderOr404(c.req.param("id"));
+  const b = z.object({ name: z.string().min(2).max(60), kind: VendorKindZ, phone: z.string().min(8).max(20), language: z.enum(["kn", "hi", "en"]).optional(), customerRef: z.string().max(24).optional(), opens: hhmm.optional(), closes: hhmm.optional(), closedDays: z.array(z.number().int().min(0).max(6)).max(7).optional(), notes: z.string().max(120).optional() }).parse(await c.req.json());
+  const v = await errands.addVendor(e, { ...b, hours: b.opens || b.closes || b.closedDays?.length ? { open: b.opens ?? "09:00", close: b.closes ?? "20:00", closedDays: b.closedDays ?? [] } : undefined }, ACTOR);
+  return c.json({ ok: true, vendor: errands.vendorForFamily(v) });
+});
+api.patch("/elders/:id/vendors/:vid", async (c) => {
+  const e = await elderOr404(c.req.param("id"));
+  const b = z.object({ standing: z.object({ autoApprove: z.boolean(), maxPerMonth: z.number().int().min(1).max(8) }).optional(), optedOut: z.boolean().optional(), notes: z.string().max(120).optional(), hours: z.object({ open: hhmm, close: hhmm, closedDays: z.array(z.number().int().min(0).max(6)).max(7) }).optional() }).parse(await c.req.json());
+  return c.json({ ok: true, vendor: errands.vendorForFamily(await errands.updateVendor(e, c.req.param("vid"), b)) });
+});
+api.delete("/elders/:id/vendors/:vid", async (c) => {
+  const e = await elderOr404(c.req.param("id"));
+  await repo.deleteVendor(e.familyId, c.req.param("vid"));
+  return c.json({ ok: true });
+});
+api.post("/elders/:id/errands", async (c) => {
+  const e = await elderOr404(c.req.param("id"));
+  const b = z.object({
+    vendorId: z.string().optional(), kind: VendorKindZ.optional(), intent: z.enum(["order", "ask"]).default("order"),
+    items: z.array(z.object({ name: z.string().min(2).max(60), qty: z.string().max(20).optional(), note: z.string().max(60).optional() })).max(8).optional(),
+    question: z.string().max(140).optional(), needIds: z.array(z.string()).max(8).optional(), preferredWindow: z.string().max(60).optional(),
+  }).parse(await c.req.json());
+  const r = await errands.createErrand(e, { ...b, requestedBy: ACTOR, byName: WHO });
+  return c.json({ ok: true, ...r });
+});
+api.post("/elders/:id/errands/:eid/:action{approve|cancel|retry|delivered|takeover|accept-substitute|try-vendor}", async (c) => {
+  const e = await elderOr404(c.req.param("id"));
+  const id = c.req.param("eid");
+  const b = z.object({ vendorId: z.string().optional() }).parse(await c.req.json().catch(() => ({})));
+  switch (c.req.param("action")) {
+    case "approve": return c.json({ ok: true, errand: await errands.approveErrand(e, id, WHO, ACTOR) });
+    case "cancel": return c.json({ ok: true, errand: await errands.cancelErrand(e, id, WHO) });
+    case "retry": return c.json({ ok: true, errand: await errands.retryErrand(e, id, WHO) });
+    case "delivered": return c.json({ ok: true, ...(await errands.markDelivered(e, id, "family", true, undefined, WHO)) });
+    case "takeover": return c.json({ ok: true, ...(await errands.takeOver(e, id, WHO)) });
+    case "accept-substitute": return c.json({ ok: true, errand: await errands.acceptSubstitute(e, id, WHO) });
+    default: {
+      if (!b.vendorId) return c.json({ error: "vendorId required" }, 400);
+      return c.json({ ok: true, errand: await errands.tryOtherVendor(e, id, b.vendorId, WHO) });
+    }
+  }
+});
+api.get("/elders/:id/errands/:eid/transcript", async (c) => c.json(await errands.errandTranscript(await elderOr404(c.req.param("id")), c.req.param("eid"))));
 
 // ---------- sibling call rota ----------
 api.get("/elders/:id/rota", async (c) => c.json(await callRota(await elderOr404(c.req.param("id")))));

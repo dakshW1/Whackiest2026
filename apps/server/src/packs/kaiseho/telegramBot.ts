@@ -20,6 +20,7 @@ import { DEMO } from "./seed";
 import { STORY_BANK, askStory } from "./stories";
 import { todayView } from "./views";
 import { vitalsSummary } from "./vitals";
+import * as errands from "./errands";
 
 /**
  * KaiseHo on Telegram: the family's remote control. Clean cards, one-tap actions that
@@ -35,6 +36,7 @@ export const BOT_COMMANDS = [
   { command: "remind", description: "e.g. /remind tomorrow 9am eye drops" },
   { command: "story", description: "Ask her for a story from her life" },
   { command: "stories", description: "Her latest stories" },
+  { command: "errand", description: "KaiseHo phones her shops (gas, chemist…)" },
   { command: "away", description: "Pause calls (travelling / staying with you)" },
   { command: "digest", description: "This week's audio digest" },
   { command: "help", description: "Everything I can do" },
@@ -50,7 +52,7 @@ const dayName = (tz: string, d = new Date()) => new Intl.DateTimeFormat("en-IN",
 const sentences = (s: string, n: number) => s.split(/(?<=[.!?])\s+/).slice(0, n).join(" ");
 
 // What the user is typing next ("💬 What should KaiseHo tell her?"), per chat, 15 min.
-type Pending = { kind: "tell" | "story" | "confirm_tell"; elderId: string; text?: string; at: number };
+type Pending = { kind: "tell" | "story" | "confirm_tell" | "errand"; elderId: string; text?: string; vendorId?: string; at: number };
 const pending = new Map<string, Pending>();
 const takePending = (chatId: string) => {
   const p = pending.get(chatId);
@@ -107,6 +109,8 @@ export async function todayCard(elder: Elder): Promise<{ html: string; buttons: 
   for (const k of vit) L.push(`🩸 <b>${esc(k.label)}</b>   ${esc(k.latest!.text)}${k.latest!.status !== "normal" ? " ⚠️" : " ✓"}`);
   if (w?.social) L.push(`👥 <b>Company</b>   ${esc(w.social.replace(/_/g, " "))}`);
   if (open.length) L.push(`🛒 <b>Her list</b>   ${esc(open.map((x) => x.item).join(", "))}`);
+  const errs = (await repo.listErrands(elder.elderId)).filter((e) => errands.isActive(e) || e.status === "booked" || e.status === "needs_family").slice(0, 3);
+  for (const e of errs) L.push(`🤖 <b>${esc(errands.KIND_LABEL[e.kind])}</b>   ${e.status === "booked" ? `booked${e.outcome?.etaSpoken ? `, ${esc(e.outcome.etaSpoken)}` : ""}` : e.status === "awaiting_approval" ? "waiting for your OK" : e.status === "needs_family" ? "needs you" : "KaiseHo is on it"}`);
   if (w?.highlight) L.push("", `✨ <i>“${esc(w.highlight)}”</i>`);
   if (!w && !v.meds.some((m) => m.status !== "pending")) L.push(`<i>No check-in yet today. KaiseHo calls ${esc(n)} at ${esc(elder.callTimeLocal)}.</i>`);
   if (lastCall?.summary) {
@@ -173,8 +177,13 @@ async function needsCard(elder: Elder, me: Member): Promise<{ html: string; butt
   if (gas && gas.daysLeft <= 10) L.push("", `⛽ Gas cylinder: refilled ${gas.daysSince} days ago, usually lasts ~${gas.intervalDays}.`);
   L.push("", `<i>Tap an item to take it. ${esc(n)} hears who's arranging it in her next call.</i>`);
   const rows: InlineButton[][] = [];
+  const shops = (await errands.vendorsFor(elder)).filter((v) => !v.optedOut);
+  const shopFor = (cat: string) => shops.find((v) => ({ gas: "gas", medicine: "chemist", groceries: "grocery", repair: "repair" } as Record<string, string>)[cat] === v.kind);
   for (const x of needs) {
-    if (x.status === "open") rows.push([{ text: `🙋 I'll get: ${x.item}`.slice(0, 60), callback_data: `nc:${elder.elderId}:${x.needId}` }]);
+    if (x.status === "open") {
+      const shop = shopFor(x.category);
+      rows.push([{ text: `🙋 I'll get: ${x.item}`.slice(0, 40), callback_data: `nc:${elder.elderId}:${x.needId}` }, ...(shop ? [{ text: `🤖 Call ${shop.name.replace(/\s*\(.*\)$/, "")}`.slice(0, 34), callback_data: `ek:${x.needId}` }] : [])]);
+    }
     else if (x.status === "claimed" && x.claimedBy === me.name) rows.push([{ text: `✅ Done: ${x.item}`.slice(0, 60), callback_data: `nd:${elder.elderId}:${x.needId}` }]);
   }
   return { html: L.join("\n"), buttons: rows.slice(0, 8) };
@@ -216,6 +225,7 @@ function helpCard(ctx: Ctx): { html: string; buttons: InlineButton[][] } {
       `💊 /meds: today's medicines and refills`,
       `⏰ /remind tomorrow 9am eye drops`,
       `📖 /story: ask her for a story from her life`,
+      `🤖 /errand: KaiseHo phones her shops (gas, chemist, kirana)`,
       `🗓️ /away: pause calls while she travels`,
       `🎧 /digest: this week's audio digest`,
       "",
@@ -303,6 +313,45 @@ async function storiesCard(ctx: Ctx): Promise<void> {
   await send(ctx.chatId, L.join("\n"), [[{ text: "📖 Ask her another", callback_data: `sq:${ctx.elder.elderId}` }]]);
 }
 
+// ---------------------------------------------------------------- errands
+
+async function errandPicker(elder: Elder): Promise<{ html: string; buttons: InlineButton[][] }> {
+  const shops = await errands.vendorsFor(elder);
+  const n = elder.preferredName;
+  if (!shops.length) return { html: `🤖 <b>No shops saved for ${esc(n)} yet.</b>\nAdd her gas agency, chemist or kirana on the dashboard's Errands page. KaiseHo only ever calls shops you saved.`, buttons: [] };
+  return {
+    html: `🤖 <b>Which shop should KaiseHo call for ${esc(n)}?</b>\nKaiseHo tells them it's an AI calling for her, shares only her name, address and the order, and never pays anything.`,
+    buttons: shops.slice(0, 6).map((v) => [{ text: `${errands.KIND_ICON[v.kind]} ${v.name}${v.optedOut ? " (prefers a person)" : ""}`.slice(0, 60), callback_data: `eb:${elder.elderId}:${v.vendorId}` }]),
+  };
+}
+
+/** "Metformin 500 x 30, BP strip" → items; a trailing "?" makes it a question instead. */
+function parseErrandText(text: string): { intent: "order" | "ask"; items?: { name: string; qty?: string }[]; question?: string } {
+  const t = text.trim();
+  if (t.endsWith("?")) return { intent: "ask", question: t };
+  return { intent: "order", items: t.split(/,|\n| and /i).map((x) => x.trim()).filter((x) => x.length >= 2).slice(0, 8).map((x) => { const m = x.match(/^(.*?)\s*[x×]\s*(\d+\s*\w*)$/i); return m ? { name: m[1], qty: m[2] } : { name: x }; }) };
+}
+
+async function startErrand(ctx: Ctx, vendorId: string, input: { intent: "order" | "ask"; items?: { name: string; qty?: string }[]; question?: string }): Promise<void> {
+  try {
+    const { errand: e, merged } = await errands.createErrand(ctx.elder, { vendorId, ...input, requestedBy: `family:${ctx.me.memberId}`, byName: ctx.me.name });
+    await send(ctx.chatId, merged
+      ? `🧺 Added to the order for ${esc(e.vendorName)} that's waiting to be called: <i>${esc(errands.itemsText(e))}</i>`
+      : `🤖 <b>On it.</b> KaiseHo will call ${esc(e.vendorName)}${e.status === "queued" ? "" : " (see the card)"} and update the card above as it goes.`);
+  } catch (err) { await send(ctx.chatId, `🤖 ${esc((err as Error).message)}`); }
+}
+
+async function elderOfErrand(errandId?: string): Promise<string | undefined> {
+  if (!errandId) return undefined;
+  for (const e of await getRepo().listEldersByFamily(DEMO.familyId)) if (await getRepo().getErrand(e.elderId, errandId)) return e.elderId;
+  return undefined;
+}
+async function elderOfNeed(needId?: string): Promise<string | undefined> {
+  if (!needId) return undefined;
+  for (const e of await getRepo().listEldersByFamily(DEMO.familyId)) if (await getRepo().getNeed(e.elderId, needId)) return e.elderId;
+  return undefined;
+}
+
 // ---------------------------------------------------------------- update handler
 
 type TgUpdate = {
@@ -354,6 +403,10 @@ export async function handleUpdate(update: TgUpdate): Promise<void> {
       await send(chatId, `✅ <b>Saved for ${esc(n)}.</b> KaiseHo will say it warmly in her next call (${esc(ctx.elder.callTimeLocal)}) and tell you when she's heard it.\n<i>“${esc(msg.text)}”</i>`);
       return;
     }
+    if (p?.kind === "errand" && p.vendorId) {
+      await startErrand(ctx, p.vendorId, parseErrandText(text));
+      return;
+    }
     if (p?.kind === "story") {
       try {
         const ask = await askStory(ctx.elder, text, ctx.me.name);
@@ -392,6 +445,7 @@ export async function handleUpdate(update: TgUpdate): Promise<void> {
       }
       { const c = storyPicker(ctx.elder); await send(chatId, c.html, c.buttons); return; }
     case "stories": await storiesCard(ctx); return;
+    case "errand": case "errands": case "shop": { const c = await errandPicker(ctx.elder); await send(chatId, c.html, c.buttons); return; }
     case "away": case "pause":
       await send(chatId, `🗓️ <b>Pause ${esc(n)}'s daily calls?</b>\nUseful when she's travelling or staying with you.${ctx.elder.status === "paused" && ctx.elder.pausedUntil ? `\n<i>Currently paused until ${esc(ctx.elder.pausedUntil)}.</i>` : ""}`, [
         [{ text: "Tomorrow", callback_data: `aw:${ctx.elder.elderId}:1` }, { text: "3 days", callback_data: `aw:${ctx.elder.elderId}:3` }, { text: "1 week", callback_data: `aw:${ctx.elder.elderId}:7` }],
@@ -415,7 +469,9 @@ async function handleCallback(cb: NonNullable<TgUpdate["callback_query"]>): Prom
   try {
     // Alert-scoped actions carry the alert id; find its elder first.
     const alert = ["ack", "nh", "lv"].includes(action) && a1 ? await repo.getAlert(a1) : undefined;
-    const ctx = await ctxFor(chatId, alert?.elderId ?? (a1?.startsWith("eld_") ? a1 : undefined));
+    const ERRAND_ACTIONS = ["ea", "ex", "em", "ev", "es", "er", "ed", "et"];
+    const errandElder = ERRAND_ACTIONS.includes(action) ? await elderOfErrand(a1) : action === "ek" ? await elderOfNeed(a1) : undefined;
+    const ctx = await ctxFor(chatId, alert?.elderId ?? errandElder ?? (a1?.startsWith("eld_") ? a1 : undefined));
     if (!ctx) { await answerCallback(cb.id, "This chat isn't linked yet. Send /start your-code."); return; }
     const { elder, me } = ctx;
     const n = elder.preferredName;
@@ -510,6 +566,51 @@ async function handleCallback(cb: NonNullable<TgUpdate["callback_query"]>): Prom
         await queueMessage(ctx, `${me.name} read your story "${title}" and loved it ❤️`);
         await edit(chatId, msgId, `${pressedHtml}\n\n❤️ <b>${esc(me.name)}</b> loved it · ${n} will hear that in her next call`, [[{ text: "📖 Ask her another", callback_data: `sq:${elder.elderId}` }]]);
         await answerCallback(cb.id, `❤️ ${n} will hear that you loved it.`);
+        return;
+      }
+      // ---- errands: every card copy updates itself (refreshErrandCards), so these just act ----
+      case "ea": {
+        const e = await errands.approveErrand(elder, a1, me.name, `family:${me.memberId}`);
+        await answerCallback(cb.id, e.approvedBy === me.name ? `Approved ✅ KaiseHo will call ${e.vendorName.replace(/\s*\(.*\)$/, "")}.` : `Already ${e.status.replace(/_/g, " ")} ✓`);
+        return;
+      }
+      case "ex": await errands.cancelErrand(elder, a1, me.name); await answerCallback(cb.id, "Cancelled ✖"); return;
+      case "em": {
+        const r = await errands.takeOver(elder, a1, me.name);
+        await send(chatId, `☎️ <b>${esc(r.errand.vendorName)}</b>: <code>${esc(r.phone)}</code>\nSay: <i>${esc(r.script)}</i>\n\n<i>Tap "It arrived" on the card later, or tell KaiseHo with /needs.</i>`);
+        await answerCallback(cb.id, "Number sent to you ☎️");
+        return;
+      }
+      case "ev": { if (!a2) break; const e = await errands.tryOtherVendor(elder, a1, a2, me.name); await answerCallback(cb.id, `Trying ${e.vendorName} 🔁`); return; }
+      case "es": await errands.acceptSubstitute(elder, a1, me.name); await answerCallback(cb.id, "OK. KaiseHo will call back to order the substitute."); return;
+      case "er": await errands.retryErrand(elder, a1, me.name); await answerCallback(cb.id, "Trying again 🔁"); return;
+      case "ed": await errands.markDelivered(elder, a1, "family", true, undefined, me.name); await answerCallback(cb.id, "Marked as arrived 📦"); return;
+      case "et": {
+        const t = await errands.errandTranscript(elder, a1);
+        const lines = [`📝 <b>What was said</b>`, esc(t.summary), "", `<b>Shared with the shop:</b> ${esc(t.disclosed.join(" · ") || "nothing yet")}`];
+        if (t.turns.length) lines.push("", ...t.turns.slice(0, 14).map((x) => `<b>${x.who}:</b> ${esc(x.text.slice(0, 200))}`), "", "<i>Redacted, and deleted automatically after 24 hours.</i>");
+        else lines.push("", "<i>No transcript for this one (simulated call, or already deleted after 24 hours).</i>");
+        await send(chatId, lines.join("\n"));
+        await answerCallback(cb.id, "");
+        return;
+      }
+      case "ek": {
+        const need = a1 ? await repo.getNeed(elder.elderId, a1) : undefined;
+        if (!need || need.status !== "open") { await answerCallback(cb.id, "Already covered by the family ✓"); return; }
+        const kind = ({ gas: "gas", medicine: "chemist", groceries: "grocery", repair: "repair" } as const)[need.category as "gas" | "medicine" | "groceries" | "repair"];
+        if (!kind) { await answerCallback(cb.id, "No saved shop for this one"); return; }
+        await errands.createErrand(elder, { kind, intent: "order", items: kind === "gas" ? [] : [{ name: need.item }], needIds: [need.needId], requestedBy: `family:${me.memberId}`, byName: me.name });
+        await answerCallback(cb.id, "🤖 KaiseHo is on it. Watch the card.");
+        return;
+      }
+      case "eb": {
+        if (!a2) break;
+        const v = await repo.getVendor(elder.familyId, a2);
+        if (!v) break;
+        if (v.kind === "gas") { await startErrand(ctx, v.vendorId, { intent: "order", items: [] }); await answerCallback(cb.id, ""); return; }
+        pending.set(chatId, { kind: "errand", elderId: elder.elderId, vendorId: v.vendorId, at: Date.now() });
+        await send(chatId, `🤖 What should KaiseHo order from <b>${esc(v.name)}</b>?\nType the items, e.g. <code>Metformin 500 mg x 30, BP strip</code>. End with <b>?</b> to ask them a question instead.`, undefined, v.kind === "chemist" ? "Metformin 500 mg x 30" : "What to order or ask");
+        await answerCallback(cb.id, "");
         return;
       }
       case "aw": {

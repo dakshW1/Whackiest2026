@@ -70,14 +70,35 @@ Without a `.env`, the dev tokens are `dev-agent-token`, `dev-family-token` and `
 - **Family:** shared household list board, messages, call rota, grandchildren's voice notes, "what she hears", family circle with Telegram link codes.
 - **Story book** (Yaadein): her life stories as chapters, ask her a question, waiting questions.
 - **Life admin:** reminder calls, occasions and festivals, pension life certificate.
+- **Errands** (Ho Jayega): KaiseHo phones her saved shops (gas agency, chemist, kirana, repairs).
+  - **Live errand cards** that show every step and what was shared with the shop.
+  - **Her shops**, with opening hours and an auto-OK for routine refills.
+  - **A fair-price history** of past orders.
 - **Alerts & safety, Privacy & trust, Audit log, Connect Claude.**
 - **Live Ops** (`/live`): a projector view. Shows the live conversation interleaved with MCP tool calls colour-coded by risk tier, alert fan-out, and demo controls.
 
-**Telegram bot:** a clean card after every call. One-tap buttons update every sibling's copy ("✅ Ravi is on it"). Commands: `/today`, `/tell`, `/needs`, `/meds`, `/call`, `/remind tomorrow 9am eye drops`, `/story`, `/stories`, `/away`, `/digest`. Plain text and voice notes become messages for her next call.
+**Errands, phone calls as an MCP tool.** Ravi tells Claude *"Amma's gas is low, get it booked"*. Then:
+1. Claude calls `run_errand`.
+2. A family member taps ✅ on Telegram. The model can ask; only a human approves.
+3. The 4th agent, `kaiseho-errands`, phones her saved gas agency. It works through its own door, `/mcp/errand`: 7 tools that can only resolve the one errand being called.
+4. The Telegram card edits itself live: "Calling…" → "✅ Booked Thu 10–1 · ₹905 cash".
+5. Amma hears the date in her next call, with a reminder to give the delivery code only at her door.
+
+Rules enforced in the server:
+- No tool takes a phone number.
+- It never pays and never keeps payment IDs.
+- It never accepts a medicine substitute.
+- It shares only an allow-list of facts.
+- It respects shop hours and retries when no one answers.
+- If a shop opts out of AI calls, it is never called again.
+
+Spec: [`docs/errands.md`](docs/errands.md).
+
+**Telegram bot:** a clean card after every call. One-tap buttons update every sibling's copy ("✅ Ravi is on it"). Commands: `/today`, `/tell`, `/needs`, `/meds`, `/call`, `/remind tomorrow 9am eye drops`, `/story`, `/stories`, `/errand`, `/away`, `/digest`. Plain text and voice notes become messages for her next call.
 
 **Server:**
-- **`/mcp/agent`** (voice agent, 23 tools, incl. `log_vital`, `add_need`, `save_life_story`, `log_brain_game`): `log_medication`, `log_wellbeing`, `save_memory`, `check_scam`, `send_family_message`, `get_today_context`, `recall_memory`, `mark_message_delivered`, `set_reminder`, `request_callback`, `update_call_preferences`, `record_consent`, `raise_emergency`, `log_scam_drill`, `request_appointment`, `get_shared_with_family`, `keep_private`, `log_life_certificate`, `relay_wish`
-- **`/mcp/family`** (Claude, 39 tools, incl. wellbeing + AI suggestions, readings, needs, call rota, health card, story book, mind gym, call style): weekly summary, trends, status, alerts + ack, conversation starters, audit log, call history, add/update/remove medication, leave a message, call now, set schedule, doctor brief, refills, book/get appointments, reminders (get/set/cancel), occasions (get/add), pension life certificate (status/mark), and "what she hears" (the read-back). Try it with `pnpm ask-family`.
+- **`/mcp/agent`** (voice agent, 25 tools, incl. `log_vital`, `add_need`, `save_life_story`, `log_brain_game`, `request_errand`, `confirm_errand_delivered`): `log_medication`, `log_wellbeing`, `save_memory`, `check_scam`, `send_family_message`, `get_today_context`, `recall_memory`, `mark_message_delivered`, `set_reminder`, `request_callback`, `update_call_preferences`, `record_consent`, `raise_emergency`, `log_scam_drill`, `request_appointment`, `get_shared_with_family`, `keep_private`, `log_life_certificate`, `relay_wish`
+- **`/mcp/family`** (Claude, 45 tools, incl. wellbeing + AI suggestions, readings, needs, call rota, health card, story book, mind gym, call style, and errands: `list_vendors`, `add_vendor`, `run_errand`, `ask_vendor`, `get_errands`, `cancel_errand`): weekly summary, trends, status, alerts + ack, conversation starters, audit log, call history, add/update/remove medication, leave a message, call now, set schedule, doctor brief, refills, book/get appointments, reminders (get/set/cancel), occasions (get/add), pension life certificate (status/mark), and "what she hears" (the read-back). Try it with `pnpm ask-family`.
 - **Call engine:** a context builder pushes dynamic variables (meds, follow-ups, messages, last summary, live weather). Outbound calls go through ElevenLabs + Twilio, with a labelled *simulated* mode when no keys are set. There is also a no-answer ladder and a local scheduler for reminders, callbacks, retries and daily calls.
 - **Post-call brain:** HMAC-verified webhook, then redacted transcript turns purged after 24 h, then the insight pass (LLM via `LLM_PROVIDER`, or deterministic rules), then memories, quality checks, flag alerts, and nudges + starters. When Amma mentions a family call, it counts toward the metric.
 - **Safety:** risk tiers T0–T3 enforced in code. The emergency cascade alerts all family, places briefing calls to the son and the neighbour, and repeats until acknowledged. Scam Shield, PII redaction (en/hi/kn), and an audit of every call.
@@ -99,6 +120,11 @@ Without a `.env`, the dev tokens are `dev-agent-token`, `dev-family-token` and `
 - [x] Phase 5 (P2 polish): refill prediction, change detection ("worth discussing with her doctor"), printable doctor brief, weekly scam "vaccine" drills (+ `get_doctor_brief` / `get_refills` for Claude)
 - [x] Remaining P2 extras: "What did you tell Ravi?" read-back + "keep it private" (P2-13), pension life-certificate reminder with checklist (P2-9), occasions and relayed birthday wishes with a regional festival calendar (P2-10), family-visible reminder and callback calls (P2-11), multiple parents in different languages on one family (P2-12)
 - [x] Final round, features: human-like calls (no rating questions; what she ate, who she met, whether she went out, one good moment), a 0-100 Wellbeing Index vs her own usual with explainable patterns (sleep → mood, company → mood, calls → next-day mood, pain trend, weekday misses, alone streaks, voice vitality) and Gemini suggestion cards; home readings by voice (sugar, BP, SpO2) against her targets with an emergency path; critical-dose follow-up calls; emergency health card (QR); shared household needs list with "I'll handle it" and LPG cylinder tracking; sibling call rota; grandchildren's voice notes (Gemini transcription)
+- [x] Errands (Ho Jayega): KaiseHo phones her saved shops through a 4th MCP door ([docs/errands.md](docs/errands.md)). Covers:
+  - human approval and allow-listed disclosure;
+  - no payments, shop hours and retries;
+  - delivery confirmed in her call;
+  - a fair-price watch and an "expected visitors" scam check.
 - [x] Prescription photo → schedule (vision LLM + deterministic Indian Rx shorthand, family confirms every line, photo never stored) and the clinic-calling agent (third ElevenLabs agent, own `/mcp/clinic` door, books on the elder's consent, tells her in the next call)
 
 ## Team SantaClaude

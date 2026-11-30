@@ -113,6 +113,20 @@ describe.each(engines)("%s", (_name, make) => {
     expect(before).toBe(1);
   });
 
+  it("errands round-trip: her shops, errands, and the conversation lookup for post-call", async () => {
+    const shops = await repo.listVendors(DEMO.familyId);
+    expect(shops.map((v) => v.vendorId).sort()).toEqual(["vnd_chemist", "vnd_electric", "vnd_gas", "vnd_kirana"]);
+    expect((await repo.getVendor(DEMO.familyId, "vnd_gas"))?.customerRef).toBe("IND-2231-4411");
+    const seeded = await repo.listErrands(DEMO.elderId);
+    expect(seeded.map((e) => e.errandId).sort()).toEqual(["err_seed_gas", "err_seed_meds"]);
+    const e = { ...seeded[0], errandId: "err_contract", status: "calling" as const, attempts: [{ at: new Date().toISOString(), conversationId: "conv_errand_1", result: "dialling" }] };
+    await repo.putErrand(e);
+    expect((await repo.getErrandByConversation("conv_errand_1"))?.errandId).toBe("err_contract");
+    expect((await repo.getErrand(DEMO.elderId, "err_contract"))?.status).toBe("calling");
+    await repo.deleteVendor(DEMO.familyId, "vnd_electric");
+    expect((await repo.listVendors(DEMO.familyId)).some((v) => v.vendorId === "vnd_electric")).toBe(false);
+  });
+
   it("privacy holds across engines: private memories never reach family views", async () => {
     const elder = (await repo.getElder(DEMO.elderId))!;
     const { memories, privateCount } = await filterForFamily(elder);
@@ -135,6 +149,8 @@ describe.each(engines)("%s", (_name, make) => {
     expect(await repo.listAudit(DEMO.elderId)).toHaveLength(0);
     expect(await repo.listAppointments(DEMO.elderId)).toHaveLength(0);
     expect(await repo.listOccasions(DEMO.familyId)).toHaveLength(0);
+    expect(await repo.listVendors(DEMO.familyId)).toHaveLength(0);
+    expect(await repo.listErrands(DEMO.elderId)).toHaveLength(0);
     expect((await repo.listAllElders()).filter((e) => e.familyId === DEMO.familyId)).toHaveLength(0);
   });
 });

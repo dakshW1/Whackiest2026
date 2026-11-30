@@ -10,6 +10,7 @@ import { vitalsNote } from "./vitals";
 import { needsNote } from "./needs";
 import { storyPrompt } from "./stories";
 import { gameNote } from "./mindgym";
+import { errandsNote } from "./errands";
 
 /**
  * Context builder (plan.md Section 12.3): everything the agent needs, pushed as
@@ -79,6 +80,7 @@ export async function buildContext(
     today_topics: reason === "daily" || reason === "checkin" ? await conversationPlan(elder, today) : "none",
     vitals_note: reason === "daily" || reason === "checkin" ? await vitalsNote(elder) : "none",
     needs_update: reason === "reminder" || reason === "quicktest" ? "none" : await needsNote(elder, today),
+    errands_note: reason === "reminder" || reason === "quicktest" ? "none" : await errandsNote(elder, today),
     pension_note: reason === "daily" || reason === "checkin" ? pensionNote(elder, primary?.name ?? "the family", today) : "none",
     occasions: reason === "reminder" || reason === "quicktest" ? "none" : await occasionsNote(elder, today),
     story_prompt: reason === "daily" || reason === "checkin" ? await storyPrompt(elder, today) : "none",

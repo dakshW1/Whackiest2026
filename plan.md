@@ -192,6 +192,7 @@ Legend: **P0** = must be flawless in demo · **P1** = demo wow · **P2** = polis
 | P2-12 | **Multi-elder, multi-language family** | Both parents and in-laws on one family account, each with their own language and schedule. |
 | P2-13 | **"What did you tell Ravi?"** | The elder can ask what was shared; the agent reads back the last shared summary. Full transparency. |
 | P2-14 | **Doctor/clinic call (Ek Call "Act" mode)** | "Book my doctor for Thursday" → Clinic Agent calls the clinic (a teammate in demo), asks for a slot, confirms, then tells Amma in the next call. Always discloses it's an AI calling on her behalf. |
+| P2-15 | **Errands ("Ho Jayega")** | KaiseHo phones her saved shops (gas agency, chemist, kirana, repair) to book or ask, after a human family tap. Phone calls become an MCP tool (`run_errand`, `ask_vendor`), with a fourth door `/mcp/errand`. It never pays, shares only an allow-list of facts, and tells Amma the outcome in her next call. Full spec: [`docs/errands.md`](docs/errands.md). |
 
 ### P3: Roadmap (slides only, do not build)
 - **Inbound calls and missed-call trigger** via an Indian number (Exotel is an ElevenLabs telephony integration; needs KYC). The elder gives a missed call and KaiseHo calls back for free.
@@ -1033,6 +1034,11 @@ Each phase = one focused build session. Start each with: *"Read plan.md. Impleme
 
 ### Phase 5: Polish and P2 (only if Phases 0–4 are solid)
 Order: Memory Book → change detection → refill prediction → prescription photo → doctor brief → scam vaccine drills → weather → clinic agent.
+
+### Phase 10: Errands (next build)
+Spec, build order (E1–E6, about 8 h), tests and demo script: [`docs/errands.md`](docs/errands.md).
+
+✅ Acceptance: Ravi asks Claude "book Amma's gas" → a Telegram approval arrives and is tapped → a teammate's phone rings as the gas agency → the agent books it → the card edits to "Booked" → Amma's next call tells her the date and the delivery-code warning.
 
 ---
 

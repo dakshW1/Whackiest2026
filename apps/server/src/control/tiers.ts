@@ -42,6 +42,11 @@ const T2_LIMITS: Record<string, { perCall?: number; perDay?: number }> = {
   set_reminder: { perDay: 5 },
   request_callback: { perDay: 3 },
   set_reminder_for_elder: { perDay: 8 },
+  // Errands: KaiseHo phoning her shops.
+  request_errand: { perCall: 2, perDay: 4 },
+  run_errand: { perDay: 6 },
+  ask_vendor: { perDay: 6 },
+  add_vendor: { perDay: 5 },
 };
 const counters = new Map<string, number>();
 function bump(key: string, limit: number): void {
@@ -60,7 +65,7 @@ function enforceTier(name: string, tier: Tier, args: Record<string, unknown>, el
     if (lim?.perCall) bump(`${name}#${elder.elderId}#${callId}`, lim.perCall);
     if (lim?.perDay) bump(`${name}#${elder.elderId}#${new Date().toISOString().slice(0, 10)}`, lim.perDay);
     // Non-safety messages to family need the elder's explicit yes.
-    if ((name === "send_family_message" || name === "request_appointment" || name === "relay_wish") && args.elder_consented !== true) {
+    if ((name === "send_family_message" || name === "request_appointment" || name === "relay_wish" || name === "request_errand") && args.elder_consented !== true) {
       throw new ToolRejected("elder consent missing", "ask the elder if they want this message sent, then retry with elder_consented=true");
     }
   }

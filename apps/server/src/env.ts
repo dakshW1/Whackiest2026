@@ -27,6 +27,11 @@ const EnvSchema = z.object({
   CLINIC_MCP_TOKEN: z.string().default("dev-clinic-token"),
   /** Demo: a teammate's phone plays the clinic receptionist. */
   DEMO_CLINIC_PHONE: z.string().optional(),
+  /** Errands agent (KaiseHo phones her saved shops) and its own MCP door token. */
+  ELEVENLABS_ERRAND_AGENT_ID: z.string().optional(),
+  ERRAND_MCP_TOKEN: z.string().default("dev-errand-token"),
+  /** Demo: a teammate's phone plays the gas agency. */
+  DEMO_VENDOR_PHONE: z.string().optional(),
   /** Vision model for prescription photos (defaults to LLM_MODEL). */
   LLM_VISION_MODEL: z.string().optional(),
   ELEVENLABS_DIGEST_VOICE_ID: z.string().optional(),

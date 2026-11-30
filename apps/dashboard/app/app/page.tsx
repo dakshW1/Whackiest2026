@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Constellation, DAY_WORD, InsightCards, STATUS_WORD, type Wellbeing } from "@/components/Insight";
 import { MindGymCard, NeedsBoard } from "@/components/Panels";
 import { LatestStoryTile } from "@/components/StoryBook";
+import { ErrandTile } from "@/components/Errands";
 import { LiveCallChip, NudgeCard, SummaryBlock } from "@/components/cards";
 import { Badge, Button, Card, CardHeader, CountUp, Empty, HandNote, Skeleton, Tile, cx } from "@/components/ui";
 import { post, type Overview } from "@/lib/api";
@@ -146,6 +147,7 @@ export default function OverviewPage() {
       <div className="grid gap-5 lg:grid-cols-12">
         <div className="lg:col-span-8"><NeedsBoard elderId={e.elder.elderId} name={n} /></div>
         <div className="grid gap-5 lg:col-span-4">
+          <ErrandTile elderId={e.elder.elderId} n={n} />
           <LatestStoryTile elderId={e.elder.elderId} n={n} />
           <MindGymCard elderId={e.elder.elderId} name={n} compact />
         </div>

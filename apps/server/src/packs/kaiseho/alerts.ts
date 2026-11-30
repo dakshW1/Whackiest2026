@@ -15,7 +15,7 @@ import { getRepo } from "../../repo";
 const SEVERITY_ICON: Record<Severity, string> = { info: "🔔", watch: "👀", urgent: "🚨", emergency: "🆘" };
 const TYPE_ICON: Partial<Record<AlertType, string>> = {
   scam: "🛡️", no_answer: "📵", missed_meds: "💊", low_mood: "💛", refill: "💊", pause: "🗓️", message: "💌", health_change: "🩺",
-  appointment: "📅", pension: "🏦", occasion: "🎉", vital: "🩸", need: "🛒", story: "📖", mind: "🧩",
+  appointment: "📅", pension: "🏦", occasion: "🎉", vital: "🩸", need: "🛒", story: "📖", mind: "🧩", errand: "🤖",
 };
 
 function recipients(members: Member[], severity: Severity, type: AlertType, to?: string[]): Member[] {
@@ -25,7 +25,7 @@ function recipients(members: Member[], severity: Severity, type: AlertType, to?:
   // Practical news (bookings, pension, occasions) goes to the primary contact, whatever its severity.
   if (type === "appointment" || type === "pension" || type === "occasion") return members.filter((m) => m.role === "primary");
   // Household needs: every child, so whoever is free can claim it.
-  if (type === "need" || type === "story") return members.filter((m) => m.role === "primary" || m.role === "secondary");
+  if (type === "need" || type === "story" || type === "errand") return members.filter((m) => m.role === "primary" || m.role === "secondary");
   if (type === "mind") return members.filter((m) => m.role === "primary");
   if (type === "vital" && severity === "watch") return members.filter((m) => m.role === "primary");
   if (severity === "urgent") {
@@ -88,6 +88,8 @@ export async function createAlert(input: {
   data?: Record<string, unknown>;
   /** Extra lines appended only to the Telegram text (e.g. "👉 Please call her today"). */
   telegramLines?: string[];
+  /** Custom buttons (errand cards); otherwise chosen by alert type. */
+  buttons?: InlineButton[][];
 }): Promise<Alert> {
   const repo = getRepo();
   const alert: Alert = {
@@ -114,7 +116,7 @@ export async function createAlert(input: {
   // Fan out in parallel; never block the voice tool on Telegram.
   alertHtml.set(alert.alertId, text);
   if (alertHtml.size > 400) alertHtml.delete(alertHtml.keys().next().value!);
-  const buttons = alertButtons(alert, input.elder);
+  const buttons = input.buttons ?? alertButtons(alert, input.elder);
   void Promise.all(
     targets.map(async (m) => {
       const chatId = chatIdFor(m);

@@ -155,5 +155,5 @@ export const MORE_FEATURES = [
   ["🆔", "Emergency health card", "A QR on the fridge for neighbours and paramedics."],
   ["💬", "Messages both ways", "Your words, said warmly in her next call."],
   ["🎙️", "Her choice of style", "Clear assistant or warm companion. Never a cloned voice."],
-  ["🗓️", "Away mode", "Staying with you this week? One tap pauses calls."],
+  ["🤖", "Errands by phone", "“The gas is low.” After your tap, KaiseHo phones her gas agency."],
 ];

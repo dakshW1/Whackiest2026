@@ -17,7 +17,7 @@ export type Severity = z.infer<typeof Severity>;
 
 export const AlertType = z.enum([
   "scam", "emergency", "no_answer", "missed_meds", "low_mood", "refill", "pause", "message", "health_change", "appointment",
-  "pension", "occasion", "vital", "need", "story", "mind",
+  "pension", "occasion", "vital", "need", "story", "mind", "errand",
 ]);
 export type AlertType = z.infer<typeof AlertType>;
 
@@ -377,6 +377,84 @@ export interface Appointment {
   updatedAt: string;
 }
 
+export type VendorKind = "gas" | "chemist" | "grocery" | "repair" | "lab" | "driver" | "other";
+
+/** A local business the family trusts (Errands). KaiseHo can only ever dial these. */
+export interface Vendor {
+  familyId: string;
+  vendorId: string;
+  /** Whose errands this shop serves (both parents can share a chemist). */
+  elderIds: string[];
+  name: string; // "Chamundi Gas Agency (Indane)"
+  kind: VendorKind;
+  /** Server-side only: never in MCP results, never in a prompt (masked in API responses). */
+  phone: string;
+  /** What the shop speaks. */
+  language: Lang;
+  hours?: { open: string; close: string; closedDays: number[] }; // "09:30", "19:00", [0] = Sunday
+  /** e.g. the LPG consumer number. Told ONLY to this vendor, masked (••4411) everywhere else. */
+  customerRef?: string;
+  notes?: string; // "ask for Ramesh"
+  /** The family's standing OK for routine errands (e.g. a monthly medicine refill). */
+  standing?: { autoApprove: boolean; maxPerMonth: number };
+  /** The shop asked not to be called by an AI: errands become manual cards for the family. */
+  optedOut?: boolean;
+  addedBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ErrandIntent = "order" | "ask";
+export type ErrandStatus =
+  | "awaiting_approval" | "queued" | "calling"
+  | "booked" | "answered" | "callback" | "unavailable" | "needs_family"
+  | "failed" | "delivered" | "cancelled";
+export interface ErrandItem { name: string; qty?: string; note?: string }
+export type VendorRequest = "prescription_needed" | "advance_payment" | "address_confirm" | "other";
+
+/** Errands (Ho Jayega): KaiseHo phones one of her saved shops to book something or ask a question. */
+export interface Errand {
+  elderId: string;
+  familyId: string;
+  errandId: string;
+  vendorId: string;
+  vendorName: string;
+  kind: VendorKind;
+  intent: ErrandIntent;
+  items: ErrandItem[];
+  question?: string;
+  /** Household-list items this errand covers. */
+  needIds?: string[];
+  preferredWindow?: string;
+  payment: "cash_on_delivery" | "family_pays_vendor";
+  requestedBy: string; // "elder" | "family:<memberId>" | "claude:<memberId>" | "system"
+  /** A human member (or "standing:<vendorId>"); never the model. */
+  approvedBy?: string;
+  status: ErrandStatus;
+  attempts: { at: string; conversationId?: string; result: string }[];
+  nextAttemptAt?: string;
+  outcome?: {
+    summary: string;
+    etaLocalIso?: string;
+    etaSpoken?: string;
+    price?: number;
+    reference?: string;
+    answer?: string;
+    substituteOffered?: string;
+    vendorRequests?: { kind: VendorRequest; detail?: string }[];
+  };
+  /** Exactly what KaiseHo told the shop (shown on cards, kept for the audit). */
+  disclosed: string[];
+  priceFlag?: string;
+  elderTold?: boolean;
+  deliveredConfirmedBy?: "elder" | "family";
+  /** The Telegram/dashboard cards for this errand, so every copy updates live. */
+  alertIds?: string[];
+  callMode?: "live" | "simulated";
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Digest {
   familyId: string;
   elderId: string;
@@ -466,7 +544,7 @@ export type LiveEventType =
   | "alert.created" | "alert.notified" | "alert.acked"
   | "summary.ready" | "digest.ready" | "briefing.calling" | "demo.reset"
   | "nudge.created" | "family_call.logged" | "schedule.updated" | "message.queued" | "appointment.updated" | "need.updated" | "vital.logged"
-  | "story.saved" | "game.logged";
+  | "story.saved" | "game.logged" | "errand.updated";
 
 export interface LiveEvent {
   id: number;

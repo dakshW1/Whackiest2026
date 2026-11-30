@@ -1,5 +1,5 @@
 import type {
-  Alert, Audit, Call, CheckIn, Appointment, Consent, Digest, Elder, Family, FamilyCall, Medication, MedLog, Member, Memory, Message, Need, Nudge, Occasion, Reminder, Turn, Vital, Story, StoryAsk, GameResult,
+  Alert, Audit, Call, CheckIn, Appointment, Consent, Digest, Elder, Family, FamilyCall, Medication, MedLog, Member, Memory, Message, Need, Nudge, Occasion, Reminder, Turn, Vital, Story, StoryAsk, GameResult, Vendor, Errand,
 } from "@kaiseho/shared";
 import type { Repo } from "./index";
 
@@ -29,6 +29,8 @@ export class MemoryRepo implements Repo {
   private stories = new Map<string, Story>();
   private storyAsks = new Map<string, StoryAsk>();
   private games = new Map<string, GameResult>();
+  private vendors = new Map<string, Vendor>(); // familyId#vendorId
+  private errands = new Map<string, Errand>();
 
   async putFamily(f: Family) { this.families.set(f.familyId, f); }
   async getFamily(id: string) { return this.families.get(id); }
@@ -89,6 +91,14 @@ export class MemoryRepo implements Repo {
   async listStoryAsks(elderId: string) { return [...this.storyAsks.values()].filter((x) => x.elderId === elderId).sort((a, b) => a.createdAt.localeCompare(b.createdAt)); }
   async putGame(g: GameResult) { this.games.set(g.gameId, g); }
   async listGames(elderId: string, sinceDate?: string) { return [...this.games.values()].filter((g) => g.elderId === elderId && (!sinceDate || g.date >= sinceDate)).sort((a, b) => a.createdAt.localeCompare(b.createdAt)); }
+  async putVendor(v: Vendor) { this.vendors.set(`${v.familyId}#${v.vendorId}`, v); }
+  async getVendor(familyId: string, vendorId: string) { return this.vendors.get(`${familyId}#${vendorId}`); }
+  async listVendors(familyId: string) { return [...this.vendors.values()].filter((v) => v.familyId === familyId).sort((a, b) => a.createdAt.localeCompare(b.createdAt)); }
+  async deleteVendor(familyId: string, vendorId: string) { this.vendors.delete(`${familyId}#${vendorId}`); }
+  async putErrand(e: Errand) { this.errands.set(e.errandId, e); }
+  async getErrand(elderId: string, id: string) { const e = this.errands.get(id); return e?.elderId === elderId ? e : undefined; }
+  async listErrands(elderId: string) { return [...this.errands.values()].filter((e) => e.elderId === elderId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); }
+  async getErrandByConversation(conversationId: string) { return [...this.errands.values()].find((e) => e.attempts.some((x) => x.conversationId === conversationId)); }
   async putNeed(n: Need) { this.needs.set(n.needId, n); }
   async getNeed(elderId: string, needId: string) { const n = this.needs.get(needId); return n?.elderId === elderId ? n : undefined; }
   async listNeeds(elderId: string) { return [...this.needs.values()].filter((n) => n.elderId === elderId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); }
@@ -141,6 +151,8 @@ export class MemoryRepo implements Repo {
     for (const [k, v] of this.vitals) if (elderIds.has(v.elderId)) this.vitals.delete(k);
     for (const [k, n] of this.needs) if (n.familyId === familyId) this.needs.delete(k);
     dropByElder(this.stories); dropByElder(this.storyAsks); dropByElder(this.games);
+    for (const [k, v] of this.vendors) if (v.familyId === familyId) this.vendors.delete(k);
+    for (const [k, e] of this.errands) if (e.familyId === familyId) this.errands.delete(k);
     for (const [k, a] of this.alerts) if (a.familyId === familyId) this.alerts.delete(k);
     for (const [k, m] of this.members) if (m.familyId === familyId) this.members.delete(k);
     this.families.delete(familyId);
@@ -150,6 +162,6 @@ export class MemoryRepo implements Repo {
     for (const m of [this.families, this.members, this.elders, this.meds, this.medLogs, this.checkIns, this.calls, this.memories, this.alerts, this.messages]) m.clear();
     this.audit = [];
     this.turns.clear(); this.consents = []; this.reminders.clear(); this.familyCalls = []; this.nudges.clear(); this.digests = []; this.appointments.clear(); this.occasions.clear(); this.vitals.clear(); this.needs.clear();
-    this.stories.clear(); this.storyAsks.clear(); this.games.clear();
+    this.stories.clear(); this.storyAsks.clear(); this.games.clear(); this.vendors.clear(); this.errands.clear();
   }
 }

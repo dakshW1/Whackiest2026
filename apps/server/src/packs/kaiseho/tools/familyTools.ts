@@ -24,6 +24,7 @@ import { callRota, memberName } from "../rota";
 import { cardUrl, ensureCardToken } from "../card";
 import { askStory, storyBook } from "../stories";
 import { mindSummary } from "../mindgym";
+import { addVendor, cancelErrand, createErrand, errandsSummary, isOpenAt, itemsText, KIND_LABEL, vendorsFor } from "../errands";
 
 /**
  * /mcp/family tools (plan.md Section 10.2): the child's door, used from Claude or any MCP client.
@@ -357,6 +358,91 @@ export const FAMILY_TOOLS = {
     description: "Her playful memory-game results (three-word recall, naming games) and the trend vs her own usual. Not a medical test; a sustained dip is worth mentioning to her doctor.",
     shape: { elder_id },
     spec: { name: "get_mind_gym", tier: "T0", label: () => "🧩 Family checked the mind gym", run: async (_a, { elder }) => mindSummary(elder) },
+  }),
+  // ---------------- Errands: KaiseHo phones her saved shops ----------------
+  list_vendors: t({
+    description: "Her saved shops that KaiseHo may call for errands (gas agency, chemist, grocery, repairs): id, kind, language, open now, and whether routine errands are pre-approved. Phone numbers are never shown.",
+    shape: { elder_id },
+    spec: {
+      name: "list_vendors", tier: "T0", label: () => "🏪 Family listed her shops",
+      run: async (_a, { elder }) => {
+        const errands = await getRepo().listErrands(elder.elderId);
+        return { vendors: (await vendorsFor(elder)).map((v) => ({ vendor_id: v.vendorId, name: v.name, kind: v.kind, language: v.language, open_now: isOpenAt(v, elder.tz), standing_ok: Boolean(v.standing?.autoApprove), opted_out: Boolean(v.optedOut), last_errand: errands.find((e) => e.vendorId === v.vendorId)?.status ?? null })) };
+      },
+    },
+  }),
+  add_vendor: t({
+    description: "Save a shop KaiseHo may call for her (the family's own trusted gas agency, chemist, kirana, electrician...). Only saved shops can ever be called.",
+    shape: {
+      elder_id, name: z.string().min(2).max(60), kind: z.enum(["gas", "chemist", "grocery", "repair", "lab", "driver", "other"]), phone: z.string().min(8).max(20).describe("The shop's number with country code"),
+      language: z.enum(["kn", "hi", "en"]).optional(), customer_ref: z.string().max(24).optional().describe("Only the shop's own customer number, e.g. the LPG consumer number"),
+      opens: z.string().regex(/^\d{2}:\d{2}$/).optional(), closes: z.string().regex(/^\d{2}:\d{2}$/).optional(), closed_on_sunday: z.boolean().optional(),
+    },
+    spec: {
+      name: "add_vendor", tier: "T2", label: (a) => `🏪 Saved a shop: ${a.name}`,
+      run: async (a, { elder, actor }) => {
+        const v = await addVendor(elder, { name: a.name, kind: a.kind, phone: a.phone, language: a.language, customerRef: a.customer_ref, hours: a.opens || a.closes || a.closed_on_sunday ? { open: a.opens ?? "09:00", close: a.closes ?? "20:00", closedDays: a.closed_on_sunday ? [0] : [] } : undefined }, actor);
+        return { ok: true, vendor_id: v.vendorId, note: "Saved. Its first errand always needs a family tap to approve." };
+      },
+    },
+  }),
+  run_errand: t({
+    description: "Ask KaiseHo to PHONE one of her saved shops and get something done: book her gas cylinder, order medicines or groceries for home delivery, book a repair visit. A family member must tap ✅ on Telegram (or the dashboard) before any call; KaiseHo never pays, shares only her name, address and the order, and tells her the outcome in her next call. Use get_errands to see the result.",
+    shape: {
+      elder_id, vendor_id: z.string().optional().describe("From list_vendors; or give kind"), kind: z.enum(["gas", "chemist", "grocery", "repair", "lab", "driver", "other"]).optional(),
+      items: z.array(z.object({ name: z.string().min(2).max(60), qty: z.string().max(20).optional(), note: z.string().max(60).optional() })).max(8).optional().describe("What to order (gas: can be empty)"),
+      preferred_window: z.string().max(60).optional().describe("e.g. 'tomorrow morning'"),
+    },
+    spec: {
+      name: "run_errand", tier: "T2", label: (_a, r) => `🤖 Errand via Claude: ${r.what} (${r.status})`,
+      run: async (a, { elder, actor }) => {
+        if (!a.vendor_id && !a.kind) throw new ToolRejected("which shop?", "pass vendor_id from list_vendors, or kind");
+        const { errand: e, merged } = await createErrand(elder, { vendorId: a.vendor_id, kind: a.kind, intent: "order", items: a.items, preferredWindow: a.preferred_window, requestedBy: actor.replace(/^family:/, "claude:") });
+        return {
+          ok: true, errand_id: e.errandId, what: `${itemsText(e)} from ${e.vendorName}`, status: e.status, merged, shared_with_shop: e.disclosed,
+          next_step: e.status === "awaiting_approval" ? "Waiting for a family member to tap ✅ Go ahead on Telegram or the Errands page. Then KaiseHo calls the shop." : e.status === "needs_family" ? e.outcome?.summary : "KaiseHo will call the shop shortly (only during its opening hours).",
+        };
+      },
+    },
+  }),
+  ask_vendor: t({
+    description: "Ask KaiseHo to PHONE one of her saved shops with a question, e.g. 'Do you have Insulin Glargine in stock?' or 'Is Dr. Rao in on Saturday?'. Nothing is ordered. Needs a family tap first, like run_errand.",
+    shape: { elder_id, vendor_id: z.string().optional(), kind: z.enum(["gas", "chemist", "grocery", "repair", "lab", "driver", "other"]).optional(), question: z.string().min(5).max(140) },
+    spec: {
+      name: "ask_vendor", tier: "T2", label: (a) => `🤖 Question for a shop via Claude: ${a.question.slice(0, 50)}`,
+      run: async (a, { elder, actor }) => {
+        if (!a.vendor_id && !a.kind) throw new ToolRejected("which shop?", "pass vendor_id from list_vendors, or kind");
+        const { errand: e } = await createErrand(elder, { vendorId: a.vendor_id, kind: a.kind, intent: "ask", question: a.question, requestedBy: actor.replace(/^family:/, "claude:") });
+        return { ok: true, errand_id: e.errandId, status: e.status, next_step: e.status === "awaiting_approval" ? "Waiting for a family tap on Telegram, then KaiseHo calls." : "KaiseHo will call shortly." };
+      },
+    },
+  }),
+  get_errands: t({
+    description: "Errands KaiseHo ran for her: status (waiting for approval, calling, booked, answered, delivered, needs you), delivery time, price (with a flag if it's well above her usual), the shop's answer, and exactly what was shared with the shop.",
+    shape: { elder_id, active_only: z.boolean().optional() },
+    spec: {
+      name: "get_errands", tier: "T0", label: () => "🤖 Family checked errands",
+      run: async (a, { elder }) => {
+        const s = await errandsSummary(elder);
+        const list = s.errands.filter((e) => !a.active_only || ["awaiting_approval", "queued", "calling", "callback", "booked", "needs_family"].includes(e.status)).slice(0, 10);
+        return {
+          stats: s.stats,
+          errands: list.map((e) => ({
+            errand_id: e.errandId, shop: e.vendorName, kind: KIND_LABEL[e.kind], what: itemsText(e), status: e.status, result: e.outcome?.summary ?? null, eta: e.outcome?.etaSpoken ?? null,
+            price: e.outcome?.price ?? null, price_flag: e.priceFlag ?? null, reference: e.outcome?.reference ?? null, answer: e.outcome?.answer ?? null,
+            substitute_offered: e.outcome?.substituteOffered ?? null, approved_by: e.approvedBy ?? null, shared_with_shop: e.disclosed, created: e.createdAt,
+          })),
+        };
+      },
+    },
+  }),
+  cancel_errand: t({
+    description: "Cancel an errand before KaiseHo calls the shop.",
+    shape: { elder_id, errand_id: z.string() },
+    spec: {
+      name: "cancel_errand", tier: "T1", label: () => "🤖 Errand cancelled",
+      run: async (a, { elder, actor }) => { const e = await cancelErrand(elder, a.errand_id, await memberName(elder.familyId, actor)); return { ok: true, status: e.status }; },
+    },
   }),
   set_call_style: t({
     description: "How KaiseHo sounds to her: 'clear' (short, to the point, assistant-like) or 'warm' (chatty companion). Her own preference wins if she says so in a call.",

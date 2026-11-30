@@ -27,7 +27,7 @@ export default function ConnectPage() {
       <div className="grid gap-5 lg:grid-cols-3">
         <Card>
           <CardHeader icon={Bot} tone="navy" kicker="Door 2 · for you" title="Ask Claude about Amma" />
-          <p className="text-sm text-muted">Add KaiseHo as a custom MCP connector. Then ask “How was Amma this week?”, “What should I talk to her about tonight?”, or “Her doctor added Telmisartan 40 mg at 9 PM”.</p>
+          <p className="text-sm text-muted">Add KaiseHo as a custom MCP connector. Then ask “How was Amma this week?”, “What should I talk to her about tonight?”, “Her doctor added Telmisartan 40 mg at 9 PM”, or “Amma's gas is low, get it booked”: KaiseHo phones her gas agency once you tap ✅.</p>
           <p className="mt-4 mb-1 text-xs font-bold uppercase tracking-wider text-muted">claude.ai → Settings → Connectors → Add custom connector (URL)</p>
           <CopyBox value={`${mcp}?token=${TOKEN}`} />
           <p className="mt-3 mb-1 text-xs font-bold uppercase tracking-wider text-muted">Claude Code (terminal)</p>

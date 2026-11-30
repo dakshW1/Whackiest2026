@@ -53,6 +53,10 @@ export function toFeed(ev: LiveEvent): FeedItem | null {
       return { ...base, kind: "system", text: `Schedule updated by ${p.by}`, detail: [p.status, p.pausedUntil && `until ${p.pausedUntil}`, p.callTimeLocal && `at ${p.callTimeLocal}`].filter(Boolean).join(" · ") };
     case "appointment.updated":
       return { ...base, kind: p.appointment?.status === "confirmed" ? "ack" : p.appointment?.status === "no_slot" || p.appointment?.status === "failed" ? "alert" : "system", text: p.label ?? "Appointment updated", detail: p.appointment?.mode === "simulated" ? "simulated clinic call" : undefined };
+    case "errand.updated": {
+      const st = p.errand?.status as string | undefined;
+      return { ...base, kind: st === "booked" || st === "answered" || st === "delivered" ? "ack" : st === "needs_family" || st === "failed" || st === "unavailable" ? "alert" : st === "calling" ? "call" : "system", text: p.label ?? "Errand updated", detail: p.errand?.callMode === "simulated" ? "simulated shop call" : p.errand?.outcome?.summary };
+    }
     case "demo.reset":
       return { ...base, kind: "system", text: p.deleted ? "All family data deleted" : "Demo family seeded · 14 days of labelled demo history" };
     default:

@@ -14,6 +14,8 @@ import { handleFamilyMcp } from "./mcp/familyServer";
 import { cardHtml, cardQrSvg, tokenOk } from "./packs/kaiseho/card";
 import { getBlob } from "./engine/storage";
 import { handleClinicMcp } from "./mcp/clinicServer";
+import { handleErrandMcp } from "./mcp/errandServer";
+import { startErrandSweeper } from "./packs/kaiseho/errands";
 import { callElder, startDailyTicker } from "./packs/kaiseho/calls";
 import { kaisehoPostCall, startPurgeJob } from "./packs/kaiseho/postcall";
 import { DEMO, seedDemo } from "./packs/kaiseho/seed";
@@ -46,6 +48,7 @@ const agentAuth = requireToken(() => env.MCP_AGENT_TOKEN);
 const familyAuth = requireToken(() => env.FAMILY_TOKEN_DEMO);
 const internalAuth = requireToken(() => env.INTERNAL_TOKEN);
 const clinicAuth = requireToken(() => env.CLINIC_MCP_TOKEN);
+const errandAuth = requireToken(() => env.ERRAND_MCP_TOKEN);
 
 // ---------- health ----------
 app.get("/health", async (c) =>
@@ -60,6 +63,7 @@ app.get("/health", async (c) =>
 // ---------- MCP: one brain, two doors ----------
 app.all("/mcp/agent", agentAuth, (c) => handleAgentMcp(c.req.raw));
 app.all("/mcp/clinic", clinicAuth, (c) => handleClinicMcp(c.req.raw));
+app.all("/mcp/errand", errandAuth, (c) => handleErrandMcp(c.req.raw));
 app.all("/mcp/family", familyAuth, (c) => handleFamilyMcp(c.req.raw, { familyId: DEMO.familyId, memberId: "mem_ravi", name: "Ravi" }));
 
 // ---------- webhooks ----------
@@ -142,6 +146,7 @@ startPurgeJob();
 await initJobs();
 startDailyTicker();
 startDigestTicker();
+startErrandSweeper();
 serve({ fetch: app.fetch, port: env.PORT }, (info) => {
   console.log(`Ek Call server (KaiseHo pack) on http://localhost:${info.port}`);
   console.log(`  MCP doors: ${env.PUBLIC_BASE_URL}/mcp/agent (voice agent) · ${env.PUBLIC_BASE_URL}/mcp/family (Claude)`);

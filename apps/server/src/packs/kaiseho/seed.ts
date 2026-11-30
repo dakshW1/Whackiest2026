@@ -1,4 +1,4 @@
-import type { CheckIn, Elder, Medication, Vital } from "@kaiseho/shared";
+import type { CheckIn, Elder, Errand, Medication, Vendor, Vital } from "@kaiseho/shared";
 import { classify, DEFAULT_TARGETS, UNIT } from "./vitals";
 import { addDays, localDate, nowIso } from "../../engine/ids";
 import { getRepo } from "../../repo";
@@ -29,7 +29,7 @@ export async function seedDemo(opts: { resetEvents?: boolean; inLaws?: boolean }
   const elder: Elder = {
     elderId: DEMO.elderId, familyId: DEMO.familyId, name: "Lakshmi", preferredName: "Amma", gender: "female", age: 68,
     languages: ["kn", "hi"], primaryLanguage: process.env.DEMO_ELDER_LANGUAGE === "hi" ? "hi" : process.env.DEMO_ELDER_LANGUAGE === "en" ? "en" : "kn", phone: process.env.DEMO_ELDER_PHONE || "+910000000000",
-    city: "Mysuru", lat: 12.2958, lon: 76.6394, address: "(demo address, Mysuru)", tz: "Asia/Kolkata",
+    city: "Mysuru", lat: 12.2958, lon: 76.6394, address: "4th Cross, Saraswathipuram, Mysuru", tz: "Asia/Kolkata",
     callTimeLocal: "09:00", callDays: [0, 1, 2, 3, 4, 5, 6], conditions: ["hypertension", "type 2 diabetes", "knee arthritis"],
     status: "active", privacy: { shareMedicines: true, shareWellbeing: true, shareMemories: true }, createdAt,
     clinics: [{ clinicId: "clinic_rao", name: "Rao Clinic, Mysuru", doctor: "Dr. Rao", phone: process.env.DEMO_CLINIC_PHONE || "+910000000009" }],
@@ -99,6 +99,22 @@ export async function seedDemo(opts: { resetEvents?: boolean; inLaws?: boolean }
   // Household needs: one open from a call, one a sibling already claimed.
   await repo.putNeed({ elderId: elder.elderId, familyId: DEMO.familyId, needId: "need_atta", item: "Atta and toor dal", category: "groceries", urgency: "normal", status: "open", createdAt: `${addDays(today, -1)}T03:32:00Z`, updatedAt: `${addDays(today, -1)}T03:32:00Z`, source: "voice" });
   await repo.putNeed({ elderId: elder.elderId, familyId: DEMO.familyId, needId: "need_metformin", item: "Metformin strip", category: "medicine", urgency: "soon", status: "claimed", claimedBy: "Priya", createdAt: `${addDays(today, -1)}T03:32:00Z`, updatedAt: `${addDays(today, -1)}T08:10:00Z`, source: "voice" });
+
+  // Errands: her regular shops (KaiseHo can only ever call these) + a little history for the fair-price watch.
+  const shop = (vendorId: string, name: string, kind: Vendor["kind"], phone: string, extra: Partial<Vendor> = {}) =>
+    repo.putVendor({ familyId: DEMO.familyId, vendorId, elderIds: [elder.elderId], name, kind, phone, language: "kn", addedBy: "family:mem_ravi", createdAt, updatedAt: createdAt, ...extra });
+  await shop("vnd_gas", "Chamundi Gas Agency (Indane)", "gas", process.env.DEMO_VENDOR_PHONE || "+910000000011", { hours: { open: "09:30", close: "19:00", closedDays: [0] }, customerRef: "IND-2231-4411", notes: "Ask for Ramesh at the counter", language: process.env.DEMO_VENDOR_LANGUAGE === "hi" ? "hi" : "kn" });
+  await shop("vnd_chemist", "Shree Medicals", "chemist", "+910000000012", { hours: { open: "08:30", close: "22:00", closedDays: [] }, standing: { autoApprove: true, maxPerMonth: 2 } });
+  await shop("vnd_kirana", "Annapoorna Stores", "grocery", "+910000000013", { hours: { open: "07:30", close: "21:00", closedDays: [] } });
+  await shop("vnd_electric", "Raju Electricals", "repair", "+910000000014", { hours: { open: "10:00", close: "19:00", closedDays: [0] } });
+  const pastErrand = (errandId: string, daysAgo: number, vendorId: string, vendorName: string, kind: Errand["kind"], items: Errand["items"], price: number, eta: string, by: string, reference?: string): Errand => ({
+    elderId: elder.elderId, familyId: DEMO.familyId, errandId, vendorId, vendorName, kind, intent: "order", items, payment: "cash_on_delivery", requestedBy: "family:mem_ravi", approvedBy: by,
+    status: "delivered", attempts: [{ at: `${addDays(today, -daysAgo)}T05:10:00Z`, result: "booked" }], disclosed: ["Name: Lakshmi Amma", "Address: 4th Cross, Saraswathipuram, Mysuru", `Order: ${items.map((i) => i.name).join(", ")}`, "Payment: cash on delivery"],
+    outcome: { summary: `Booked with ${vendorName}: ${eta}, ₹${price}.`, etaSpoken: eta, price, reference }, elderTold: true, deliveredConfirmedBy: "elder",
+    createdAt: `${addDays(today, -daysAgo)}T05:05:00Z`, updatedAt: `${addDays(today, -daysAgo + 1)}T06:00:00Z`,
+  });
+  await repo.putErrand(pastErrand("err_seed_gas", 41, "vnd_gas", "Chamundi Gas Agency (Indane)", "gas", [{ name: "Gas cylinder refill", qty: "1" }], 905, "next morning, 10 AM–1 PM", "Ravi", "3920"));
+  await repo.putErrand(pastErrand("err_seed_meds", 12, "vnd_chemist", "Shree Medicals", "chemist", [{ name: "Metformin 500 mg", qty: "30 tablets" }], 640, "same evening, by 6 PM", "Priya"));
 
   await repo.putMemory({ elderId: elder.elderId, memoryId: "mem_private_savings", type: "preference", text: "(private) something about her savings", importance: 2, private: true, source: "tool", lastMentionedAt: createdAt, createdAt });
 

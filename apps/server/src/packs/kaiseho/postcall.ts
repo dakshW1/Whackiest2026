@@ -15,6 +15,7 @@ import { flagChanges } from "./health";
 import { occasionFamilyNudges } from "./occasions";
 import { markNeedsTold } from "./needs";
 import { sendCallCard } from "./telegramBot";
+import { attemptCallId, markErrandsTold, recordNoAnswer, resolveSilentCall } from "./errands";
 
 /**
  * KaiseHo's post-call brain (plan.md Section 8.6 steps 2–10).
@@ -38,7 +39,39 @@ async function resolveCall(p: PostCallPayload): Promise<Call | undefined> {
 
 const FAMILY_CALL_RE = /\b(called|phoned|spoke|talked|video ?call(ed)?)\b|फ़ोन किया|फोन किया|बात की|ಕರೆ ಮಾಡಿದ|ಫೋನ್ ಮಾಡಿದ|ಮಾತಾಡಿದ/i;
 
+// ---------- errand calls (KaiseHo phoning a shop): their own small pipeline ----------
+async function errandFor(p: PostCallPayload) {
+  const repo = getRepo();
+  const byConv = await repo.getErrandByConversation(p.data.conversation_id);
+  if (byConv) return byConv;
+  const dv = p.data.conversation_initiation_client_data?.dynamic_variables ?? {};
+  return typeof dv.errand_id === "string" && typeof dv.elder_id === "string" ? repo.getErrand(dv.elder_id, dv.errand_id) : undefined;
+}
+
+async function onErrandTranscript(p: PostCallPayload): Promise<boolean> {
+  const repo = getRepo();
+  const e = await errandFor(p);
+  if (!e) return false;
+  let idx = e.attempts.findIndex((a) => a.conversationId === p.data.conversation_id);
+  if (idx < 0 && e.attempts.length) { idx = e.attempts.length - 1; e.attempts[idx].conversationId = p.data.conversation_id; await repo.putErrand(e); }
+  // Redacted turns for "What was said", purged like every transcript.
+  const purgeAt = new Date(Date.now() + env.TRANSCRIPT_RETENTION_HOURS * 3600_000).toISOString();
+  const callId = attemptCallId(e.errandId, Math.max(0, idx));
+  const turns: Turn[] = p.data.transcript.filter((t) => t.message).map((t, i) => ({ callId, elderId: e.elderId, idx: i, role: t.role === "agent" ? "agent" : "elder", text: redactPII(String(t.message)), purgeAt }));
+  if (turns.length) await repo.putTurns(turns);
+  // The agent never reported an outcome (dropped call, voicemail, unclear): resolve it honestly.
+  const cur = await repo.getErrand(e.elderId, e.errandId);
+  if (cur?.status === "calling") {
+    const dc = p.data.analysis?.data_collection_results ?? {};
+    const reached = dc.reached_human?.value === false ? false : turns.filter((t) => t.role === "elder").length >= 2;
+    const summary = p.data.analysis?.transcript_summary;
+    await resolveSilentCall(e.elderId, e.errandId, `The call ended without a clear answer${summary ? `: ${redactPII(summary).slice(0, 140)}` : "."}`, reached);
+  }
+  return true;
+}
+
 async function onTranscript(p: PostCallPayload): Promise<void> {
+  if (await onErrandTranscript(p)) return;
   const repo = getRepo();
   const call = await resolveCall(p);
   if (!call) {
@@ -143,6 +176,7 @@ async function onTranscript(p: PostCallPayload): Promise<void> {
   await computeNudge(elder);
   await flagChanges(elder);
   await markNeedsTold(elder, call.startedAt ?? nowIso()).catch(() => {});
+  await markErrandsTold(elder, call.startedAt ?? nowIso()).catch(() => {});
   await occasionFamilyNudges(elder).catch((err) => console.warn("[occasions]", (err as Error).message));
 }
 
@@ -173,6 +207,12 @@ export function voiceVitality(t: { role: string; message?: string | null; time_i
 }
 
 async function onInitiationFailure(p: PostCallPayload): Promise<void> {
+  const errand = await errandFor(p);
+  if (errand) {
+    const elder = await getRepo().getElder(errand.elderId);
+    if (elder) await recordNoAnswer(elder, errand.errandId, p.data.failure_reason ? `call failed: ${p.data.failure_reason}`.slice(0, 60) : "no answer");
+    return;
+  }
   const call = await resolveCall(p);
   if (!call) return;
   const elder = await getRepo().getElder(call.elderId);

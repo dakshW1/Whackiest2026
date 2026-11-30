@@ -184,9 +184,15 @@ const CAT: Record<string, string> = { groceries: "🧺", medicine: "💊", gas: 
 /** Shared household list as a board: open → someone's on it → done. */
 export function NeedsBoard({ elderId, name }: { elderId: string; name: string }) {
   const { data, reload } = useApi<{ needs: Need[]; gas: { daysSince: number; intervalDays: number; daysLeft: number } | null }>(`/elders/${elderId}/needs`);
+  const { data: shops } = useApi<{ vendors: { vendorId: string; name: string; kind: string; optedOut?: boolean }[]; errands: { errandId: string; status: string; vendorName: string; needIds?: string[]; outcome?: { etaSpoken?: string } }[] }>(`/elders/${elderId}/errands`);
+  const ERRAND_WORD: Record<string, string> = { awaiting_approval: "waiting for your OK", queued: "will call soon", calling: "calling now…", callback: "calling back later", booked: "booked", needs_family: "needs you", unavailable: "not available", failed: "couldn't reach" };
+  const errandFor = (n: Need) => shops?.errands.find((e) => e.needIds?.includes(n.needId) && ERRAND_WORD[e.status]);
   const { bump } = useLive();
   const [item, setItem] = useState("");
   const act = async (id: string, a: "claim" | "done") => { await post(`/elders/${elderId}/needs/${id}/${a}`); reload(); bump(); };
+  const SHOP_KIND: Record<string, string> = { gas: "gas", medicine: "chemist", groceries: "grocery", repair: "repair" };
+  const shopFor = (n: Need) => shops?.vendors.find((v) => v.kind === SHOP_KIND[n.category] && !v.optedOut);
+  const callShop = async (n: Need, vendorId: string) => { await post(`/elders/${elderId}/errands`, { vendorId, intent: "order", items: n.category === "gas" ? [] : [{ name: n.item }], needIds: [n.needId] }); reload(); bump(); };
   const needs = data?.needs ?? [];
   const cols = [
     { k: "open", title: "Needs someone", tone: "bg-saffron", items: needs.filter((n) => n.status === "open") },
@@ -212,6 +218,17 @@ export function NeedsBoard({ elderId, name }: { elderId: string; name: string })
                     </div>
                   </div>
                   {n.status === "open" && <Button size="sm" className="mt-2.5 w-full" onClick={() => act(n.needId, "claim")}>🙋 I&apos;ll handle it</Button>}
+                  {(() => {
+                    const er = errandFor(n);
+                    if (er) return (
+                      <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-violet/10 px-3 py-2 text-[12px] ring-1 ring-violet/20">
+                        <span>🤖 {er.vendorName.replace(/\s*\(.*\)$/, "")}: <b>{er.status === "booked" && er.outcome?.etaSpoken ? `booked, ${er.outcome.etaSpoken}` : ERRAND_WORD[er.status]}</b></span>
+                        {er.status === "awaiting_approval" && <button className="shrink-0 font-semibold text-saffron-deep underline underline-offset-2" onClick={async () => { await post(`/elders/${elderId}/errands/${er.errandId}/approve`); reload(); bump(); }}>Go ahead</button>}
+                      </div>
+                    );
+                    const s = n.status === "open" ? shopFor(n) : undefined;
+                    return s ? <Button size="sm" variant="secondary" className="mt-1.5 w-full" onClick={() => callShop(n, s.vendorId)}>🤖 KaiseHo, call {s.name.replace(/\s*\(.*\)$/, "")}</Button> : null;
+                  })()}
                   {n.status === "claimed" && <Button size="sm" variant="secondary" icon={CheckCheck} className="mt-2.5 w-full" onClick={() => act(n.needId, "done")}>Mark done</Button>}
                 </li>
               ))}

@@ -22,6 +22,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
   ] },
   { group: "The family", items: [
     { href: "/app/family", label: "Family", icon: Users, hint: "needs, rota, messages" },
+    { href: "/app/errands", label: "Errands", icon: PhoneOutgoing, hint: "KaiseHo phones her shops" },
     { href: "/app/stories", label: "Story book", icon: BookOpen, hint: "her life, in her words" },
     { href: "/app/life", label: "Life admin", icon: CalendarHeart, hint: "reminders, occasions, pension" },
     { href: "/app/alerts", label: "Alerts & safety", icon: ShieldCheck, hint: "scams, emergencies" },

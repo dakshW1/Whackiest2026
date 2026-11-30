@@ -20,6 +20,7 @@ import { logVital } from "../vitals";
 import { addNeeds } from "../needs";
 import { saveStory } from "../stories";
 import { logGame } from "../mindgym";
+import { createErrand, markDelivered } from "../errands";
 import { ensureCall, type AgentTool } from "./agentTools";
 
 /** Phase 1 agent tools (plan.md Section 10.1). */
@@ -433,10 +434,56 @@ export const log_brain_game: AgentTool<typeof gameShape> = {
   },
 };
 
+// ---------------- request_errand (T2): "shall I ask the gas agency to send one?" ----------------
+const errandShape = {
+  elder_id, call_id,
+  kind: z.enum(["gas", "chemist", "grocery", "repair", "lab", "driver", "other"]).describe("Which of her saved shops: gas agency, chemist, grocery, repairs..."),
+  items: z.array(z.object({ name: z.string().min(2).max(60), qty: z.string().max(20).optional() })).max(8).optional().describe("What she needs (gas: can be empty)"),
+  preferred_window: z.string().max(60).optional().describe("When she'd like it, in her words, e.g. 'tomorrow morning'"),
+  elder_consented: z.boolean().describe("true only after she said yes to KaiseHo calling the shop"),
+};
+export const request_errand: AgentTool<typeof errandShape> = {
+  description: "She needs something from one of her regular shops (gas cylinder, medicines, groceries, a repair). After she says yes to 'Shall I ask the shop to send it?', this asks the family to approve, then KaiseHo phones the shop. Tell her she'll hear the date in her next call.",
+  shape: errandShape,
+  spec: {
+    name: "request_errand", tier: "T2",
+    label: (a, r) => `🤖 ${a.kind === "gas" ? "Gas booking" : "Errand"} requested by her: ${r.shop ?? a.kind} (${r.status ?? "?"})`,
+    run: async (a, { elder }) => {
+      await ensureCall(elder.elderId, a.call_id);
+      const { errand: e } = await createErrand(elder, { kind: a.kind, intent: "order", items: a.items, preferredWindow: a.preferred_window, requestedBy: "elder" });
+      return { ok: true, shop: e.vendorName, status: e.status, say: e.status === "needs_family" ? "Tell her the family will call the shop for her." : `Tell her you've asked the family, KaiseHo will call ${e.vendorName}, and she'll hear the date in her next call.` };
+    },
+  },
+};
+
+// ---------------- confirm_errand_delivered (T1): "did the cylinder come?" ----------------
+const deliveredErrandShape = {
+  elder_id, call_id,
+  errand_id: z.string().describe("errand_id from errands_note"),
+  arrived: z.boolean(),
+  note: z.string().max(160).optional().describe("What she said, e.g. 'not yet' or 'the strip says Glyciphage'"),
+};
+export const confirm_errand_delivered: AgentTool<typeof deliveredErrandShape> = {
+  description: "After asking whether a delivery or visit from errands_note happened: arrived=true marks it done; arrived=false with her words (not yet / something different came). A different medicine is flagged to the family at once.",
+  shape: deliveredErrandShape,
+  spec: {
+    name: "confirm_errand_delivered", tier: "T1",
+    label: (a) => (a.arrived ? "📦 She confirmed the delivery arrived" : `📦 Not arrived: ${a.note ?? ""}`.trim()),
+    run: async (a, { elder }) => {
+      await ensureCall(elder.elderId, a.call_id);
+      const r = await markDelivered(elder, a.errand_id, "elder", a.arrived, a.note);
+      if (a.arrived) return { ok: true, say: "Lovely, tell her it's noted." };
+      if (r.alerted) return { ok: true, say: "Tell her not to take it until the family checks; you've told them now." };
+      return { ok: true, say: r.followUp ? "Tell her KaiseHo will check with the shop today." : "Tell her it's still on its way." };
+    },
+  },
+};
+
 export const PHASE1_TOOLS = {
   get_today_context, recall_memory, mark_message_delivered, set_reminder, request_callback,
   update_call_preferences, record_consent, raise_emergency, log_scam_drill, request_appointment,
   get_shared_with_family, keep_private, log_life_certificate, relay_wish,
   log_vital, add_need, save_life_story, log_brain_game,
+  request_errand, confirm_errand_delivered,
 };
 

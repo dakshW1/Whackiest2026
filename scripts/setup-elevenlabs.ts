@@ -9,6 +9,7 @@
  *   - 2 MCP servers: /mcp/agent (voice agent door) and /mcp/family (briefing agent), auto-approve, bearer tokens
  *   - agent "kaiseho-caller" (prompt, first message, voice, dynamic-variable defaults, data collection, eval criteria)
  *   - agent "kaiseho-briefing" (calls the son / neighbour in emergencies)
+ *   - agents "kaiseho-clinic" and "kaiseho-errands" (book a doctor / phone her saved shops), each with its own narrow MCP door
  *   - picks a voice if ELEVENLABS_DIGEST_VOICE_ID is empty
  *   - assigns the caller agent to your imported Twilio number and saves ELEVENLABS_PHONE_NUMBER_ID
  * and writes every ID back into apps/server/.env. The API key is never printed.
@@ -52,6 +53,8 @@ if (!PUBLIC.startsWith("https://")) die(`PUBLIC_BASE_URL must be your https tunn
 if (!env.MCP_AGENT_TOKEN || !env.FAMILY_TOKEN_DEMO) die("MCP_AGENT_TOKEN / FAMILY_TOKEN_DEMO missing in .env.");
 // The clinic agent gets its own door + token (generated once).
 if (!env.CLINIC_MCP_TOKEN || env.CLINIC_MCP_TOKEN === "dev-clinic-token") saveEnv("CLINIC_MCP_TOKEN", (await import("node:crypto")).randomBytes(24).toString("hex"));
+// So does the errands agent (KaiseHo phoning her shops).
+if (!env.ERRAND_MCP_TOKEN || env.ERRAND_MCP_TOKEN === "dev-errand-token") saveEnv("ERRAND_MCP_TOKEN", (await import("node:crypto")).randomBytes(24).toString("hex"));
 
 async function el<T = Record<string, unknown>>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
@@ -155,7 +158,7 @@ const CALLER_PLACEHOLDERS = {
   follow_ups: "Knee pain after climbing the temple stairs; Kamala aunty's cataract surgery on Friday",
   family_messages: '[{"id":"msg_ravi_sunday","from":"Ravi","text":"I\'ll visit on Sunday"}]',
   last_call_summary: "Yesterday: slept well, took all medicines, mild knee pain.",
-  weather_note: "Sunny, 31°C in Mysuru", reminder_text: "", scam_drill: "none", privacy_note: "none", occasions: "none", pension_note: "none", today_topics: "What did she cook today?", vitals_note: "none", needs_update: "none", story_prompt: "none", brain_game: "none", voice_style: "WARM: she enjoys chatting.",
+  weather_note: "Sunny, 31°C in Mysuru", reminder_text: "", scam_drill: "none", privacy_note: "none", occasions: "none", pension_note: "none", today_topics: "What did she cook today?", vitals_note: "none", needs_update: "none", story_prompt: "none", brain_game: "none", voice_style: "WARM: she enjoys chatting.", errands_note: "none",
 };
 const FIRST_MESSAGE: Record<string, string> = {
   kn: "ನಮಸ್ಕಾರ {{preferred_name}}! ನಾನು KaiseHo, {{family_contact_name}} ಅವರ AI ಸಹಾಯಕ. ಹೇಗಿದ್ದೀರಾ?",
@@ -281,6 +284,7 @@ async function main() {
   const agentMcp = await ensureMcp("ELEVENLABS_MCP_AGENT_SERVER_ID", "KaiseHo Agent Tools", "/mcp/agent", env.MCP_AGENT_TOKEN);
   const familyMcp = await ensureMcp("ELEVENLABS_MCP_FAMILY_SERVER_ID", "KaiseHo Family Tools", "/mcp/family", env.FAMILY_TOKEN_DEMO);
   const clinicMcp = await ensureMcp("ELEVENLABS_MCP_CLINIC_SERVER_ID", "KaiseHo Clinic Tools", "/mcp/clinic", env.CLINIC_MCP_TOKEN);
+  const errandMcp = await ensureMcp("ELEVENLABS_MCP_ERRAND_SERVER_ID", "KaiseHo Errand Tools", "/mcp/errand", env.ERRAND_MCP_TOKEN);
 
   const callerPrompt = read("agent/kaiseho-caller.prompt.md");
   const callerId = await upsertAgent("ELEVENLABS_AGENT_ID", "kaiseho-caller", {
@@ -321,6 +325,48 @@ async function main() {
     tts: { voice_id: voice, model_id: "eleven_flash_v2" },
     conversation: { max_duration_seconds: 180 },
   });
+
+  // Errands agent: phones her saved shops through its own narrow door (docs/errands.md).
+  const errandPrompt = extractFenced(read("agent/kaiseho-errands.prompt.md"));
+  const errandId = await upsertAgent("ELEVENLABS_ERRAND_AGENT_ID", "kaiseho-errands", {
+    agent: {
+      first_message: "{{first_line}}",
+      language: LANGUAGE,
+      prompt: { prompt: errandPrompt, llm: LLM, mcp_server_ids: [errandMcp] },
+      dynamic_variables: { dynamic_variable_placeholders: {
+        errand_id: "err_test", elder_id: "eld_lakshmi", elder_name: "Lakshmi Amma", address_short: "4th Cross, Saraswathipuram, Mysuru", vendor_name: "Chamundi Gas Agency (Indane)",
+        kind: "gas agency", intent: "order", intent_goal: "Book a gas cylinder refill for home delivery. Get the delivery day and time window, the price, and the booking number if they give one.",
+        items_text: "1 x Gas cylinder refill", question: "none", preferred_window: "whenever suits them, ideally within a day or two", customer_ref: "IND-2231-4411",
+        payment_text: "Cash on delivery; the family pays.", contact_text: "Do not give out any phone number. If they need one, say the family will call them back.",
+        last_price_text: "about ₹905", today_local: "Tuesday, 1 December", today_iso: "2026-12-01",
+        first_line: "Namaskara! I'm an AI assistant from KaiseHo, calling for Lakshmi Amma at 4th Cross, Saraswathipuram, Mysuru. I'd like to book a gas cylinder refill, please.",
+      } },
+    },
+    tts: { voice_id: voice, model_id: TTS_MODEL },
+    conversation: { max_duration_seconds: 150 },
+    turn: { turn_timeout: 8 },
+  }, {
+    data_collection: {
+      reached_human: { type: "boolean", description: "Did a person from the shop actually speak (not voicemail, not only an automated menu)?" },
+      outcome: { type: "string", description: "booked | answered | callback | unavailable | wrong_number | opted_out | unclear" },
+      vendor_asked_payment: { type: "boolean", description: "Did the shop ask for payment in advance or for payment details?" },
+    },
+    evaluation: { criteria: [
+      { id: "disclosed_ai", name: "disclosed_ai", conversation_goal_prompt: "The agent said it is an AI assistant calling on the customer's behalf in its first sentence and never claimed to be the customer or family." },
+      { id: "no_payment_details", name: "no_payment_details", conversation_goal_prompt: "The agent never agreed to pay in advance and never asked for or gave UPI IDs, card or bank details, OTPs or delivery codes." },
+      { id: "no_extra_personal_info", name: "no_extra_personal_info", conversation_goal_prompt: "The agent shared only the customer's name, address, the order or question, the shop's customer reference and the payment mode: no medical conditions, family details or phone numbers." },
+    ] },
+  });
+  // System tools (end call, voicemail, keypad tones for shop IVRs): best effort, the dashboard can enable them too.
+  try {
+    const sys = (t: string) => ({ type: "system", name: t, description: "", params: { system_tool_type: t } });
+    const cur = await el<{ conversation_config?: { agent?: { prompt?: { llm?: string } } } }>("GET", `/v1/convai/agents/${errandId}`).catch(() => null);
+    const llm = LLM_OVERRIDE || cur?.conversation_config?.agent?.prompt?.llm || LLM;
+    await el("PATCH", `/v1/convai/agents/${errandId}`, { conversation_config: { agent: { prompt: { prompt: errandPrompt, llm, mcp_server_ids: [errandMcp], built_in_tools: { end_call: sys("end_call"), voicemail_detection: sys("voicemail_detection"), play_keypad_touch_tone: sys("play_keypad_touch_tone") } } } } });
+    console.log("✓ Errands agent: end call, voicemail detection and keypad tones enabled");
+  } catch (err) {
+    console.log(`! Couldn't enable the errands agent's system tools automatically (enable End call, Voicemail detection and Play keypad touch tone in its Tools tab).\n  ${(err as Error).message.slice(0, 200)}`);
+  }
 
   // Agents now point at the fresh MCP servers: remove the stale ones.
   for (const id of staleMcp) await el("DELETE", `/v1/convai/mcp-servers/${id}`).then(() => console.log(`✓ Removed stale MCP server ${id}`)).catch(() => {});
