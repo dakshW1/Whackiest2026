@@ -494,6 +494,7 @@ export async function neighbourCheck(elderId: string, alertId: string | undefine
   const nb = neighbourOf(members);
   const primary = members.find((m) => m.role === "primary");
   if (!nb) { await noteRun(elder.familyId, "neighbour_sms", "No neighbour saved on the Family page", false, test, elderId); return { status: "no_neighbour" }; }
+  if ((nb.phone ?? "").replace(/\D/g, "").slice(-10) === elder.phone.replace(/\D/g, "").slice(-10)) { await noteRun(elder.familyId, "neighbour_sms", `${nb.name}'s number is the same as ${elder.preferredName}'s: not sent`, false, test, elderId); return { status: "same_as_elder", to: nb.name }; }
   const text = `${test ? "[TEST] " : ""}Namaste ${nb.name}, KaiseHo here for ${primary?.name ?? "the"}'s family. ${elder.preferredName} hasn't answered her check-in calls today. Could you please knock on her door once and ask her to call ${primary?.name ?? "her family"}? Thank you!`;
   const r = await sendSms(nb.phone, text);
   const how = r.status === "sent" ? "sent by SMS" : r.status === "simulated" ? "simulated (no SMS set up for this number)" : `failed (${r.error})`;

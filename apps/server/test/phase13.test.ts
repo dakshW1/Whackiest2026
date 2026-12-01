@@ -254,6 +254,17 @@ describe("Care plus", () => {
   });
 });
 
+describe("one demo phone for several roles", () => {
+  it("anyone sharing her number is skipped: ring-all rings only the children; story call says why it can't start", async () => {
+    const e = await elder();
+    for (const m of await repo.listMembers(DEMO.familyId)) if (m.role === "neighbour" || m.role === "grandchild") await repo.putMember({ ...m, phone: e.phone });
+    const b = await line.emergencyRingAll(e, await anAlert(), "Amma reported dizziness.");
+    expect(b.legs.map((l) => l.who).sort()).toEqual(["Priya", "Ravi"]);
+    await expect(line.startGroupCall(e, "kahani", "family:mem_ravi")).rejects.toThrow(/own phone/);
+    expect((await auto.neighbourCheck(e.elderId, undefined, true)).status).toBe("same_as_elder");
+  });
+});
+
 describe("Group calls", () => {
   it("Sunday family call rings Amma + the children (not the neighbour, not the grandchild)", async () => {
     const b = await line.startGroupCall(await elder(), "parivaar", "family:mem_ravi");

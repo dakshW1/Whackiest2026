@@ -36,6 +36,17 @@ function legFor(who: { name: string; relation: string; memberId?: string; phone?
   return { legId: newId("leg"), who: who.name, relation: who.relation, role, memberId: who.memberId, phoneMasked: maskPhone(who.phone), status: "queued", updatedAt: nowIso() };
 }
 const elderWho = (e: Elder) => ({ name: e.preferredName, relation: "elder", phone: e.phone });
+const digits = (p?: string) => (p ?? "").replace(/\D/g, "").slice(-10);
+/** Family members who can actually be rung alongside her: a phone, not her own number, no duplicates. */
+function ringable(elder: Elder, people: Member[]): Member[] {
+  const seen = new Set<string>([digits(elder.phone)]);
+  return people.filter((m) => {
+    const d = digits(m.phone);
+    if (!d || seen.has(d)) return false;
+    seen.add(d);
+    return true;
+  });
+}
 const memberWho = (m: Member) => ({ name: m.name, relation: m.relation, memberId: m.memberId, phone: m.phone });
 
 async function phoneOf(b: Bridge, leg: BridgeLeg): Promise<string | undefined> {
@@ -120,6 +131,7 @@ export async function connectFamily(elder: Elder, memberId: string, by: string, 
   const m = (await repo.listMembers(elder.familyId)).find((x) => x.memberId === memberId);
   if (!m) throw new ToolRejected("unknown family member", "use list_elders / get_family_line for names");
   if (!m.phone) throw new ToolRejected(`no phone saved for ${m.name}`, "add it on the Family page");
+  if (digits(m.phone) === digits(elder.phone)) throw new ToolRejected(`${m.name}'s number is the same as ${elder.preferredName}'s`, "save their own phone on the Family page");
   const busy = await activeBridge(elder);
   if (busy) throw new ToolRejected(`a ${KIND_TITLE[busy.kind].toLowerCase()} is already running`, "end it first, or wait a minute");
   const fam = legFor(memberWho(m), "family");
@@ -164,10 +176,10 @@ export async function startGroupCall(elder: Elder, kind: "parivaar" | "kahani", 
   const repo = getRepo();
   if (await activeBridge(elder)) throw new ToolRejected("another family call is already running");
   const members = await repo.listMembers(elder.familyId);
-  const people = kind === "kahani"
-    ? members.filter((m) => m.role === "grandchild" && m.phone)
-    : members.filter((m) => (m.role === "primary" || m.role === "secondary") && m.phone);
-  if (!people.length) throw new ToolRejected(kind === "kahani" ? "no grandchild with a phone saved" : "no family phones saved", "add them on the Family page");
+  const people = ringable(elder, kind === "kahani"
+    ? members.filter((m) => m.role === "grandchild")
+    : members.filter((m) => m.role === "primary" || m.role === "secondary"));
+  if (!people.length) throw new ToolRejected(kind === "kahani" ? "no grandchild with their own phone saved (it can't be her number)" : "no family phones saved", "add them on the Family page");
   const n = elder.preferredName;
   let question = opts.question;
   if (kind === "kahani" && !question) {
@@ -200,7 +212,9 @@ export async function startGroupCall(elder: Elder, kind: "parivaar" | "kahani", 
  */
 export async function emergencyRingAll(elder: Elder, alert: Alert, summary: string): Promise<Bridge> {
   const repo = getRepo();
-  const members = (await repo.listMembers(elder.familyId)).filter((m) => (m.role === "primary" || m.role === "secondary" || m.role === "neighbour") && m.phone);
+  // Children first, then the neighbour; never her own number, never the same phone twice.
+  const members = ringable(elder, (await repo.listMembers(elder.familyId)).filter((m) => m.role === "primary" || m.role === "secondary" || m.role === "neighbour")
+    .sort((a, b) => ["primary", "secondary", "neighbour"].indexOf(a.role) - ["primary", "secondary", "neighbour"].indexOf(b.role)));
   const legs = members.map((m) => legFor(memberWho(m), m.role === "neighbour" ? "neighbour" : "family"));
   const b = await newBridge(elder, "emergency", "system", summary, legs, { alertId: alert.alertId });
   for (const leg of legs) {
