@@ -1,0 +1,4 @@
+#!/bin/sh
+# wHACKiest: pre-commit (see tools/whackiest/README.md). Bypass once: WHACK_SKIP=1 git commit ...
+command -v node >/dev/null 2>&1 || exit 0
+exec node "$(git rev-parse --show-toplevel)/tools/whackiest/hook.mjs" pre-commit "$@"

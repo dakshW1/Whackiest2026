@@ -1,0 +1,35 @@
+name: wHACKiest README
+
+# Keeps README.md in step with what the project actually is. Only the sections inside
+# <!-- whackiest:auto … --> markers are rewritten; everything a person wrote stays as it is.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "**/package.json"
+      - "apps/**"
+      - "packages/**"
+      - "agent/**"
+      - "docs/**"
+      - "infra/**"
+      - "whackiest.json"
+      - "tools/whackiest/**"
+      - "**/.env.example"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: whackiest-readme
+  cancel-in-progress: true
+
+jobs:
+  readme:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./tools/whackiest
+        with:
+          # Optional: a GEMINI_API_KEY repository secret adds a two-sentence overview.
+          gemini-api-key: ${{ secrets.GEMINI_API_KEY }}

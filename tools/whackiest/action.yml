@@ -1,0 +1,40 @@
+name: wHACKiest README generator
+description: Generates and maintains a personalized README from the project's problem statement, manifests, code and docs. Only its own marked sections are rewritten.
+branding:
+  icon: book-open
+  color: orange
+inputs:
+  gemini-api-key:
+    description: Optional. Adds a short AI-written overview (the rest is deterministic).
+    required: false
+    default: ""
+  commit:
+    description: Commit and push README.md when it changed ("true"), or only check it ("false").
+    required: false
+    default: "true"
+  commit-message:
+    description: Commit message (wHACKiest convention).
+    required: false
+    default: "scribble: refresh README from the project's contents"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 20
+    - name: Generate README
+      shell: bash
+      env:
+        GEMINI_API_KEY: ${{ inputs.gemini-api-key }}
+        WHACK_AI: ${{ inputs.gemini-api-key != '' && '1' || '0' }}
+      run: node "${{ github.action_path }}/cli.mjs" readme ${{ inputs.commit == 'true' && '--write' || '--check' }}
+    - name: Commit README
+      if: inputs.commit == 'true'
+      shell: bash
+      run: |
+        if git diff --quiet -- README.md; then echo "README.md already up to date"; exit 0; fi
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git add README.md
+        git commit -m "${{ inputs.commit-message }}"
+        git push

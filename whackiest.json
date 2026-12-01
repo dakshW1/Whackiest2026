@@ -1,0 +1,13 @@
+{
+  "name": "KaiseHo, powered by Ek Call",
+  "tagline": "One warm AI phone call a day for the people who raised you, and the whole family knows.",
+  "track": "Track 01 · Make MCP Matter",
+  "problemStatement": "Elderly parents in India often live alone while their children work in other cities. Weekly calls hide skipped medicines, worsening pain, loneliness and phone scams, and most elder-care apps need a smartphone they don't use. KaiseHo makes one consented AI phone call a day on any phone, in the parent's language, and turns it into MCP tools the family's AI assistant and dashboard can use.",
+  "team": ["Shourya Chouhan (Lead)", "Shreya Singh Chouhan", "Daksh Bhatt", "Devansh Jain"],
+  "packages": {
+    "apps/server": "Ek Call server: MCP doors, call engine, post-call brain, control layer",
+    "apps/dashboard": "Family app and landing page (Next.js)",
+    "packages/shared": "Shared types",
+    "infra": "AWS CDK stack (ap-south-1)"
+  }
+}

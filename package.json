@@ -20,7 +20,10 @@
     "typecheck": "pnpm -r typecheck",
     "ask-family": "tsx scripts/ask-family.ts",
     "setup:elevenlabs": "tsx scripts/setup-elevenlabs.ts",
-    "setup:twilio": "tsx scripts/setup-twilio.ts"
+    "setup:twilio": "tsx scripts/setup-twilio.ts",
+    "whack": "node tools/whackiest/cli.mjs",
+    "test:tools": "node --test \"tools/whackiest/test/*.test.mjs\"",
+    "prepare": "node tools/whackiest/cli.mjs install"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

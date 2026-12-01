@@ -12,6 +12,22 @@ It runs on **Ek Call**, a phone-native MCP agent engine: **one MCP server, two d
 
 Safety rules (risk tiers, PII redaction, audit) are enforced **in the server, not in the prompt**. No tool can touch money, OTPs or IDs.
 
+<!-- whackiest:auto at-a-glance hash=6a9c2dc4f9 -->
+## At a glance
+
+> **Problem.** Elderly parents in India often live alone while their children work in other cities. Weekly calls hide skipped medicines, worsening pain, loneliness and phone scams, and most elder-care apps need a smartphone they don't use. KaiseHo makes one consented AI phone call a day on any phone, in the parent's language, and turns it into MCP tools the family's AI assistant and dashboard can use.
+
+| | |
+|---|---|
+| Hackathon track | Track 01 · Make MCP Matter |
+| Project type | **AI / ML** (MCP tools for AI agents, LLM / voice-AI keys) · Web application (web frontend, 119 HTTP routes) |
+| Stack | Next.js, React, Tailwind CSS, TypeScript, Amazon Bedrock, Model Context Protocol (MCP), Hono, ElevenLabs voice agents, Twilio telephony |
+| MCP endpoints | `/mcp/agent`, `/mcp/clinic`, `/mcp/errand`, `/mcp/family` · 113 tools |
+| App pages | 25 (`/`, `/alerts`, `/app`, `/app/alerts`, `/app/audit`, `/app/automations`, …) |
+| Tests | 241 test cases in 21 files |
+| Size | 227 files · 4 packages |
+<!-- /whackiest:auto -->
+
 ## Pitch deck
 - [`docs/pitch/KaiseHo_SantaClaude_wHACKiest2026.pptx`](docs/pitch/KaiseHo_SantaClaude_wHACKiest2026.pptx): the official template, filled in, with 2 extra slides (Prototype Showcase, Control & Evaluation)
 - `docs/pitch/mockups/`: HTML prototype screens (Live Ops, Telegram alert, Claude via MCP, family dashboard); `docs/pitch/screens/` has them as PNGs
@@ -122,6 +138,108 @@ Spec: [`docs/errands.md`](docs/errands.md).
 - **Onboarding + consent first:** `/onboard` adds a parent with status `pending_consent`. Daily calls are blocked until the welcome call records a yes (`record_consent`), which also sets the sharing choices and the call time.
 - **Scam Shield layer 2:** an LLM classifier with a 1.5 s hard timeout. The final score is max(rules, LLM), +0.1 when both agree; it falls back to rules automatically.
 - **Telegram:** `/start <code>` linking and inline buttons (Acknowledge, Call Amma now, I called her). Set the webhook with `POST /internal/telegram/set-webhook`.
+
+<!-- whackiest:auto models hash=544c0dee78 -->
+## Models and agents
+
+Built on Amazon Bedrock, Model Context Protocol (MCP), ElevenLabs voice agents, Gemini.
+
+| Agent | What it does | Definition |
+|---|---|---|
+| `kaiseho-briefing` | calls the child or the neighbour | [prompt](agent/kaiseho-briefing.prompt.md) |
+| `kaiseho-caller` | The system prompt is in kaiseho-caller.prompt.md | [setup](agent/kaiseho-caller.config.md) |
+| `kaiseho-caller` | You are Saathi from KaiseHo: a precise, kind AI helper | [prompt](agent/kaiseho-caller.prompt.md) |
+| `kaiseho-clinic` | calls a clinic to book an appointment | [prompt](agent/kaiseho-clinic.prompt.md) |
+| `kaiseho-errands` | phones her saved shops | [prompt](agent/kaiseho-errands.prompt.md) |
+| `kaiseho-specialists` | KaiseHo specialist agents | [prompt](agent/kaiseho-specialists.prompt.md) |
+
+Model and voice settings come from `ELEVENLABS_API_KEY`, `ELEVENLABS_TTS_MODEL`, `LLM_PROVIDER`, `LLM_MODEL`, `LLM_VISION_MODEL`, `ANTHROPIC_API_KEY` and more (see the env examples).
+<!-- /whackiest:auto -->
+
+<!-- whackiest:auto data hash=dad21ddec4 -->
+## Data and privacy
+
+- Storage: DynamoDB, Amazon S3
+- `npm run seed`: `tsx scripts/seed-demo.ts`
+- `npm run eval:scam`: `tsx scripts/eval-scam.ts`
+<!-- /whackiest:auto -->
+
+<!-- whackiest:auto evaluation hash=06f116bfc2 -->
+## Evaluation
+
+- **241 automated test cases** in 21 files (Vitest)
+- `pnpm eval:scam`: `tsx scripts/eval-scam.ts`
+- `pnpm test`: `pnpm --filter @kaiseho/server test`
+- `pnpm test:tools`: `node --test "tools/whackiest/test/*.test.mjs"`
+<!-- /whackiest:auto -->
+
+<!-- whackiest:auto interfaces hash=736d451e6e -->
+## API and interfaces
+
+**MCP doors:** `/mcp/agent`, `/mcp/clinic`, `/mcp/errand`, `/mcp/family` (113 tools in total)
+
+| HTTP route group | Routes | Methods |
+|---|---|---|
+| `/elders` | 84 | GET, POST, DELETE, PATCH, PUT |
+| `/internal` | 5 | POST |
+| `/media` | 3 | GET |
+| `/family` | 3 | GET, POST |
+| `/health` | 2 | GET |
+| `/feeds` | 2 | GET |
+| `/webhooks` | 2 | POST |
+| `/card` | 2 | GET |
+| `/alerts` | 2 | POST, GET |
+| `/live` | 2 | GET |
+
+**Pages:** `/` · `/alerts` · `/app` · `/app/alerts` · `/app/audit` · `/app/automations` · `/app/calls` · `/app/connect` · `/app/errands` · `/app/family` · `/app/health` · `/app/home` · `/app/life` · `/app/line` · `/app/onboard` · `/app/privacy` · `/app/stories` · `/app/wellbeing` · `/audit` · `/connect` · `/elder/[id]` · `/elder/[id]/brief` · `/live` · `/onboard` · `/privacy`
+<!-- /whackiest:auto -->
+
+<!-- whackiest:auto tech-stack hash=3a48be1e7f -->
+## Tech stack
+
+| Layer | Technologies |
+|---|---|
+| Language | TypeScript, Python, Node.js |
+| Frontend | Lenis, Lucide icons, Motion, Next.js, React, Recharts, Tailwind CSS |
+| Backend | Hono, Zod |
+| AI | Amazon Bedrock, Model Context Protocol (MCP), ElevenLabs voice agents, Gemini |
+| Integrations | Twilio telephony, Telegram bot, n8n |
+| Data & cloud | DynamoDB, Amazon S3, EventBridge Scheduler, AWS CDK, AWS |
+| Testing | Vitest |
+<!-- /whackiest:auto -->
+
+<!-- whackiest:auto structure hash=49a4036312 -->
+## Project structure
+
+| Path | What's there |
+|---|---|
+| `apps/dashboard` | Family app and landing page (Next.js) |
+| `apps/server` | Ek Call server: MCP doors, call engine, post-call brain, control layer · has tests |
+| `infra` | AWS CDK stack for KaiseHo / Ek Call (ap-south-1) |
+| `packages/shared` | Shared types |
+| `.githooks` | git hooks (commit classification) |
+| `.github` | 1 GitHub Actions workflow |
+| `agent` | 6 agent prompts and setup notes |
+| `docs` | 5 design documents |
+| `scripts` | 8 setup and demo scripts |
+| `tools` | developer tooling (wHACKiest commit hooks and README generator) |
+<!-- /whackiest:auto -->
+
+<!-- whackiest:auto contributing hash=d2e05d9be1 -->
+## Commit convention
+
+Commits follow the **wHACKiest convention** (`<prefix>: <description>`), suggested automatically by our git hooks from the staged changes:
+
+| Prefix | Purpose | | Prefix | Purpose |
+|---|---|---|---|---|
+| `whack` | New features | | `blueprint` | Architecture and refactoring |
+| `unbreak` | Bug fixes | | `scribble` | Documentation |
+| `polish` | UI/UX improvements | | `tune` | Performance improvements |
+| `brainwave` | AI/ML implementations | | `checkpoint` | Testing and validation |
+| `experiment` | Experiments and prototypes | | | |
+
+`pnpm whack` commits interactively (accept, edit, change type, or split a mixed change). See [`tools/whackiest/README.md`](tools/whackiest/README.md).
+<!-- /whackiest:auto -->
 
 ## Plan
 [`plan.md`](plan.md) is the single source of truth: features (P0–P3), MCP tool specs, data model, build phases, demo script.
