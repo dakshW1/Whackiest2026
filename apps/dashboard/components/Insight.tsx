@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { API, api, post } from "@/lib/api";
 import { dayLabel } from "@/lib/format";
 import { useApi, useLive } from "@/lib/live";
+import { Glyph } from "./glyph";
 import { Badge, Button, Card, CardHeader, CountUp, HandNote, Skeleton, cx } from "./ui";
 
 // ---------- types (mirror the server's read models) ----------
@@ -242,7 +243,6 @@ export function VitalsCard({ elderId }: { elderId: string }) {
 
 // ---------- household needs + gas ----------
 interface Need { needId: string; item: string; category: string; status: "open" | "claimed" | "done"; claimedBy?: string; createdAt: string; source: string; urgency: string }
-const CAT: Record<string, string> = { groceries: "🌾", medicine: "💊", gas: "🔥", household: "🧴", repair: "🔧", other: "📦" };
 
 function GasGauge({ g }: { g: { daysSince: number; intervalDays: number; daysLeft: number } }) {
   const left = Math.max(0, Math.min(1, g.daysLeft / g.intervalDays));
@@ -275,7 +275,7 @@ export function NeedsCard({ elderId, name }: { elderId: string; name: string }) 
       <ul className="space-y-2">
         {list.map((n) => (
           <li key={n.needId} className={cx("flex items-center gap-3 rounded-[16px] px-3.5 py-2.5 ring-1", n.status === "done" ? "bg-transparent opacity-60 ring-sand" : "bg-paper-2/70 ring-sand")}>
-            <span className="text-lg">{CAT[n.category] ?? "📦"}</span>
+            <Glyph name={n.category} size="sm" />
             <div className="min-w-0 flex-1">
               <p className={cx("truncate text-sm font-semibold", n.status === "done" && "line-through")}>{n.item}</p>
               <p className="text-[11.5px] text-muted">{n.source === "voice" ? `${name} mentioned it` : "added by family"}{n.status === "claimed" ? ` · ${n.claimedBy} is arranging it` : n.status === "done" ? ` · done by ${n.claimedBy}` : n.urgency === "soon" ? " · soon" : ""}</p>
@@ -309,7 +309,7 @@ export function RotaCard({ elderId, name }: { elderId: string; name: string }) {
           <li key={m.name}>
             <div className="flex items-baseline justify-between text-sm"><span className="font-semibold">{m.name} <span className="font-normal text-muted">· {m.relation}</span></span><span className="text-xs text-muted">{m.daysSince === null ? "no calls yet" : m.daysSince === 0 ? "called today" : `last call ${m.daysSince}d ago`}</span></div>
             <div className="mt-1.5 flex items-center gap-2">
-              <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-sand/60"><div className="h-full rounded-full bg-[linear-gradient(90deg,var(--k-saffron),var(--k-rust))] transition-all duration-700" style={{ width: `${(m.thisWeek / max) * 100}%` }} /></div>
+              <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-ink/[0.07]"><div className="h-full rounded-full bg-saffron transition-all duration-700" style={{ width: `${(m.thisWeek / max) * 100}%` }} /></div>
               <span className="w-14 text-right text-xs font-semibold tabular">{m.thisWeek} call{m.thisWeek === 1 ? "" : "s"}</span>
             </div>
           </li>
@@ -391,7 +391,7 @@ export function HealthCardQR({ elderId, name }: { elderId: string; name: string 
           <p>A neighbour or paramedic scans it and sees her conditions, medicines, allergies, blood group, recent readings and who to call. No login.</p>
           <div className="flex flex-wrap gap-2">
             {card && <Button size="sm" variant="secondary" href={card.url}>Open card</Button>}
-            <Button size="sm" variant="ghost" icon={busy ? Loader2 : RefreshCw} onClick={async () => { setBusy(true); try { setCard(await post(`/elders/${elderId}/card`, { rotate: true })); } finally { setBusy(false); } }}>New link (old one stops)</Button>
+            <Button size="sm" variant="ghost" icon={busy ? Loader2 : RefreshCw} onClick={async () => { setBusy(true); try { setCard(await post(`/elders/${elderId}/card`, { rotate: true })); } finally { setBusy(false); } }}>New link</Button>
           </div>
         </div>
       </div>

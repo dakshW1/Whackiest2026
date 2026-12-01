@@ -9,6 +9,7 @@ export function useLenis() {
   useEffect(() => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const lenis = new Lenis({ lerp: 0.09, wheelMultiplier: 1 });
+    (window as unknown as { __lenis?: Lenis }).__lenis = lenis;
     let raf = 0;
     const loop = (t: number) => { lenis.raf(t); raf = requestAnimationFrame(loop); };
     raf = requestAnimationFrame(loop);
@@ -20,7 +21,7 @@ export function useLenis() {
       if (el) { e.preventDefault(); lenis.scrollTo(el as HTMLElement, { offset: -70 }); }
     };
     document.addEventListener("click", onClick);
-    return () => { cancelAnimationFrame(raf); lenis.destroy(); document.removeEventListener("click", onClick); };
+    return () => { cancelAnimationFrame(raf); lenis.destroy(); delete (window as unknown as { __lenis?: Lenis }).__lenis; document.removeEventListener("click", onClick); };
   }, []);
 }
 

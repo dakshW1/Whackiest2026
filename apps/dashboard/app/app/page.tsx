@@ -1,20 +1,22 @@
 "use client";
-import { ArrowUpRight, BedDouble, CalendarClock, HeartPulse, MessageSquareText, PhoneCall, PhoneOutgoing, Pill, Play, ShieldCheck } from "lucide-react";
+import type { Errand } from "@kaiseho/shared";
+import { ArrowUpRight, CalendarClock, Check, CheckCircle2, Clock3, HeartPulse, MessageSquareText, PhoneCall, PhoneOutgoing, Pill, Play, ShieldCheck, Smile, Users } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Constellation, DAY_WORD, InsightCards, STATUS_WORD, type Wellbeing } from "@/components/Insight";
+import { useEffect, useMemo, useState } from "react";
+import { DoseChart, Kpi, LegendDot, MeterRow, MiniBars, ScoreRing, Sparkline, TrendChart, C } from "@/components/charts";
+import { KindIcon, errandWhat } from "@/components/Errands";
+import { AutomationsTile } from "@/components/Automations";
+import { DAY_WORD, InsightCards, STATUS_WORD, type Wellbeing } from "@/components/Insight";
 import { MindGymCard, NeedsBoard } from "@/components/Panels";
 import { LatestStoryTile } from "@/components/StoryBook";
-import { ErrandTile } from "@/components/Errands";
-import { AutomationsTile } from "@/components/Automations";
-import { LiveCallChip, NudgeCard, SummaryBlock } from "@/components/cards";
-import { Badge, Button, Card, CardHeader, CountUp, Empty, HandNote, Skeleton, Tile, cx } from "@/components/ui";
-import { post, type Overview } from "@/lib/api";
+import { NudgeCard, SummaryBlock } from "@/components/cards";
+import { Avatar, Badge, Button, Card, CardHeader, Empty, HandNote, Segmented, Skeleton, cx } from "@/components/ui";
+import { post, type Overview, type TimelineCall, type TrendPoint } from "@/lib/api";
 import { useElder } from "@/lib/elder";
-import { MOOD_EMOJI, MOOD_WORD, clock, timeAgo } from "@/lib/format";
+import { clock, shortDay, timeAgo } from "@/lib/format";
 import { useApi, useLive } from "@/lib/live";
 
-/** Minutes until the next daily call (her time = IST for the demo). */
+/** Time until the next daily call (her time = IST for the demo). */
 function useNextCall(hhmm?: string) {
   const [left, setLeft] = useState<string>("");
   useEffect(() => {
@@ -34,17 +36,26 @@ function useNextCall(hhmm?: string) {
   return left;
 }
 
-const SLEEP_WORD: Record<string, string> = { good: "Slept well", ok: "Slept okay", poor: "Slept poorly" };
+const avg = (xs: (number | null)[]) => { const v = xs.filter((x): x is number => x !== null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+const DIM_COLOR: Record<string, string> = { mood: C.c1, sleep: C.c3, appetite: C.c5, social: C.c2, activity: "var(--k-warn)", pain: C.c4 };
+const fmtTime = (hhmm: string) => { const [h, m] = hhmm.split(":").map(Number); return new Date(2000, 0, 1, h, m).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }); };
+
+type Tab = "index" | "mood" | "pain" | "meds";
 
 export default function OverviewPage() {
   const { elderId } = useElder();
   const { data, error } = useApi<Overview>("/family/overview");
   const { bump } = useLive();
   const [busy, setBusy] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("index");
   const e = data?.elders.find((x) => x.elder.elderId === elderId) ?? data?.elders[0];
   const id = e?.elder.elderId ?? null;
   const { data: w } = useApi<Wellbeing>(id ? `/elders/${id}/wellbeing` : null);
+  const { data: trend } = useApi<TrendPoint[]>(id ? `/elders/${id}/trends?days=14` : null);
   const { data: starters } = useApi<{ starters: { starter: string; why: string }[] }>(id ? `/elders/${id}/starters` : null);
+  const { data: errands, reload: reloadErrands } = useApi<{ errands: Errand[] }>(id ? `/elders/${id}/errands` : null);
+  const { data: health } = useApi<{ refills: { name: string; daysLeft: number; runsOut: string }[] }>(id ? `/elders/${id}/health` : null);
+  const { data: timeline } = useApi<TimelineCall[]>(id ? `/elders/${id}/timeline` : null);
   const next = useNextCall(e?.elder.callTimeLocal);
 
   const act = async (key: string, path: string, body?: unknown) => {
@@ -52,85 +63,176 @@ export default function OverviewPage() {
     try { await post(path, body); bump(); } finally { setTimeout(() => setBusy(null), 1500); }
   };
 
+  const stats = useMemo(() => {
+    const t = trend ?? [];
+    const last7 = t.slice(-7), prev7 = t.slice(-14, -7);
+    const moodNow = avg(last7.map((x) => x.mood)), moodPrev = avg(prev7.map((x) => x.mood));
+    const pains = t.map((x) => x.pain).filter((x): x is number => x !== null);
+    const taken7 = last7.reduce((a, x) => a + x.taken, 0), due7 = last7.reduce((a, x) => a + x.taken + x.missed, 0);
+    return { moodNow, moodDelta: moodNow !== null && moodPrev !== null ? moodNow - moodPrev : null, painNow: pains.at(-1) ?? null, painDelta: pains.length > 1 ? pains.at(-1)! - pains[0] : null, taken7, due7 };
+  }, [trend]);
+
   if (error) return <Card><Empty icon={ShieldCheck} title="Can't reach the KaiseHo server">Start it with <code>pnpm dev</code> ({error}).</Empty></Card>;
-  if (!data || !e) return <div className="grid gap-5 lg:grid-cols-12"><Skeleton className="h-80 lg:col-span-8" /><Skeleton className="h-80 lg:col-span-4" /><Skeleton className="h-32 lg:col-span-12" /></div>;
+  if (!data || !e) return <div className="grid gap-5 lg:grid-cols-12"><Skeleton className="h-96 lg:col-span-12" /><Skeleton className="h-32 lg:col-span-3" /><Skeleton className="h-32 lg:col-span-3" /><Skeleton className="h-32 lg:col-span-3" /><Skeleton className="h-32 lg:col-span-3" /></div>;
 
   const n = e.elder.preferredName;
   const word = w ? DAY_WORD(w.status, w.today?.index ?? null) : null;
   const highlight = w?.highlights.at(-1);
-  const mood = e.wellbeing?.mood;
-  const taken = e.meds.filter((m) => m.status === "taken").length;
-  const missed = e.meds.filter((m) => m.status === "missed").length;
   const today = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
+  const waiting = (errands?.errands ?? []).filter((x) => x.status === "awaiting_approval");
+  const lastDaily = (timeline ?? []).find((c) => c.reason === "daily" && c.summary);
+  const series = w?.series ?? [];
+  const chartData = (trend ?? []).map((t) => ({ ...t, index: series.find((s) => s.date === t.date)?.index ?? null }));
+  const status = e.liveCall ? { tone: "saffron" as const, text: e.liveCall.status === "ringing" ? "Ringing her now" : "On a call right now" }
+    : e.ring === "green" ? { tone: "forest" as const, text: "Checked in · all fine" } : e.ring === "amber" ? { tone: "warn" as const, text: "Worth a look" }
+    : e.ring === "red" ? { tone: "danger" as const, text: "Needs attention" } : { tone: "neutral" as const, text: "Not called yet today" };
+
+  const upNext = [
+    { icon: PhoneCall, tone: "text-saffron bg-saffron-soft", t: `Daily call at ${fmtTime(e.elder.callTimeLocal)}`, d: next ? `in ${next}` : "", href: "/app/calls" },
+    ...(health?.refills ?? []).filter((r) => r.daysLeft <= 7).map((r) => ({ icon: Pill, tone: "text-teal bg-teal-soft", t: `${r.name} runs out`, d: `in ${r.daysLeft} day${r.daysLeft === 1 ? "" : "s"} · refill ordered`, href: "/app/health" })),
+    ...e.followUps.slice(0, 2).map((f) => ({ icon: MessageSquareText, tone: "text-violet bg-violet-soft", t: f, d: "KaiseHo will ask her", href: "/app/calls" })),
+  ];
 
   return (
     <div className="space-y-5">
       {/* ---------- hero ---------- */}
-      <div className="grid gap-5 lg:grid-cols-12">
-        <section className="k-glass k-ring animate-fade-up relative overflow-hidden rounded-[28px] border p-6 sm:p-9 lg:col-span-8">
-          <div className="pointer-events-none absolute -top-32 -left-24 size-80 rounded-full bg-saffron/20 blur-3xl" />
-          <div className="pointer-events-none absolute -right-24 -bottom-32 size-80 rounded-full bg-violet/20 blur-3xl" />
-          <div className="relative">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="k-label text-saffron">{today}</p>
-              <LiveCallChip card={e} />
-              {e.ring === "green" && !e.liveCall && <Badge tone="forest">● checked in · all fine</Badge>}
-              {e.ring === "amber" && <Badge tone="saffron">worth a look</Badge>}
-              {e.ring === "red" && <Badge tone="danger">needs attention</Badge>}
-              {e.ring === "grey" && <Badge>not called yet today</Badge>}
+      <section className="k-glass animate-fade-up relative overflow-hidden rounded-[24px]">
+        <div className="k-dots pointer-events-none absolute inset-y-0 right-0 w-1/2 [mask-image:linear-gradient(90deg,transparent,#000_60%)] opacity-60" aria-hidden />
+        <div className="pointer-events-none absolute -top-40 -left-40 size-[420px] rounded-full bg-[radial-gradient(circle,color-mix(in_oklab,var(--k-brand)_16%,transparent),transparent_65%)]" aria-hidden />
+        <div className="relative grid gap-8 p-6 sm:p-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-10">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-3">
+              <Avatar name={e.elder.name} size={44} ring={e.ring} pulse={Boolean(e.liveCall)} />
+              <div className="leading-tight">
+                <p className="text-[14px] font-semibold">{n} <span className="font-normal text-muted">· {e.elder.name}{e.elder.age ? `, ${e.elder.age}` : ""} · {e.elder.city}</span></p>
+                <p className="text-[12.5px] text-muted">{today}</p>
+              </div>
+              <Badge tone={status.tone} dot className="ml-auto sm:ml-2">{status.text}</Badge>
             </div>
-            <h1 className="mt-4 font-display text-[2.6rem] leading-[0.98] font-semibold tracking-[-0.045em] sm:text-[4rem]">
-              {n} is having a <span className="k-grad-text k-glow font-serif font-normal tracking-[-0.02em] italic">{word ?? "…"}</span> day.
+            <h1 className="mt-6 text-[2.35rem] leading-[1.02] font-semibold tracking-[-0.045em] sm:text-[3.3rem]">
+              {n} is having a <span className="font-serif font-normal tracking-[-0.02em] text-saffron italic">{word ?? "…"}</span> day.
             </h1>
-            <p className="mt-4 max-w-2xl text-[15.5px] leading-relaxed text-muted">
-              {e.lastCall?.summary?.family_en.split(/(?<=\.)\s/).slice(0, 2).join(" ") ?? `No call yet today. KaiseHo calls ${n} at ${e.elder.callTimeLocal}.`}
+            <p className="mt-4 max-w-[58ch] text-[15px] leading-relaxed text-muted">
+              {e.lastCall?.summary?.family_en.split(/(?<=\.)\s/).slice(0, 2).join(" ") ?? `No call yet today. KaiseHo calls ${n} at ${fmtTime(e.elder.callTimeLocal)}.`}
             </p>
             {highlight && <HandNote className="mt-5 max-w-xl" by={`${n} · ${new Date(`${highlight.date}T00:00:00`).toLocaleDateString("en-IN", { weekday: "long" })}`}>{highlight.text}</HandNote>}
             <div className="mt-7 flex flex-wrap gap-2">
-              <Button size="lg" icon={PhoneOutgoing} disabled={busy === "call"} onClick={() => act("call", `/elders/${e.elder.elderId}/call-now`)}>{busy === "call" ? "Ringing…" : `KaiseHo, call ${n}`}</Button>
+              <Button size="lg" icon={PhoneOutgoing} disabled={busy === "call"} onClick={() => act("call", `/elders/${e.elder.elderId}/call-now`)}>{busy === "call" ? "Ringing…" : `Call ${n} now`}</Button>
               <Button size="lg" variant="secondary" icon={Play} disabled={busy === "play"} onClick={() => act("play", "/demo/play-call", { scam: true, elderId: e.elder.elderId })}>{busy === "play" ? "Playing…" : "Play demo call"}</Button>
               <Button size="lg" variant="ghost" icon={MessageSquareText} href="/app/family#messages">Leave a message</Button>
             </div>
           </div>
-        </section>
 
-        <section className="k-glass animate-fade-up relative flex flex-col items-center justify-center overflow-hidden rounded-[28px] border p-6 lg:col-span-4" style={{ animationDelay: ".08s" }}>
-          <p className="k-label self-start text-muted">Wellbeing index · six dimensions</p>
-          {w ? (
-            <>
-              <div className="relative mt-2 w-full max-w-[300px]">
-                <Constellation w={w} />
-                <div className="pointer-events-none absolute inset-0 grid place-items-center">
-                  <div className="text-center">
-                    <p className="font-display text-[3.4rem] leading-none font-semibold tracking-tight"><CountUp value={w.today?.index ?? 0} /></p>
-                    <p className="k-label text-muted">today</p>
-                  </div>
+          <div className="flex flex-col items-center rounded-[20px] border border-sand bg-paper-2 p-5">
+            <div className="flex w-full items-center justify-between">
+              <p className="text-[12.5px] font-medium text-muted">Wellbeing index</p>
+              <Link href="/app/wellbeing" className="inline-flex items-center gap-0.5 text-[12px] font-semibold text-saffron hover:underline">Patterns<ArrowUpRight className="size-3.5" /></Link>
+            </div>
+            {w ? (
+              <>
+                <ScoreRing value={w.today?.index ?? null} size={176} label={STATUS_WORD[w.status]} baseline={w.baseline.n >= 5 ? w.baseline.mean : null} />
+                <p className="-mt-2 text-[11.5px] text-faint">○ marks her usual ({w.baseline.mean})</p>
+                <div className="mt-4 grid w-full grid-cols-2 gap-x-4 gap-y-3">
+                  {w.dims.filter((d) => d.now !== null).map((d) => <MeterRow key={d.dim} label={d.label} now={d.now!} before={d.before} color={DIM_COLOR[d.dim]} />)}
                 </div>
-              </div>
-              <p className="text-center text-sm"><span className="font-semibold">{STATUS_WORD[w.status]}</span>{w.baseline.n >= 5 ? <span className="text-muted"> · usual {w.baseline.mean}</span> : ""}</p>
-              <Link href="/app/wellbeing" className="k-label mt-3 text-saffron hover:underline">See the patterns →</Link>
-            </>
-          ) : <Skeleton className="mt-4 size-64 rounded-full" />}
-        </section>
+              </>
+            ) : <Skeleton className="mt-4 size-44 rounded-full" />}
+          </div>
+        </div>
+      </section>
+
+      {/* ---------- KPIs ---------- */}
+      <div className="stagger grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi label="Mood · 7-day avg" icon={Smile} tone="c1" value={stats.moodNow?.toFixed(1) ?? "—"} unit="/5" delta={stats.moodDelta} foot="vs the week before"
+          chart={<Sparkline data={(trend ?? []).map((t) => t.mood)} domain={[1, 5]} color={C.c1} width={112} />} />
+        <Kpi label="Medicines · this week" icon={Pill} tone="c5" value={stats.due7 ? Math.round((stats.taken7 / stats.due7) * 100) : "—"} unit="%" foot={`${stats.taken7} of ${stats.due7} doses`}
+          chart={<div className="w-[104px]"><MiniBars data={(trend ?? []).slice(-7).map((t) => t.taken)} color={C.c5} height={38} /></div>} />
+        <Kpi label="Knee pain" icon={HeartPulse} tone="c4" value={stats.painNow ?? "—"} unit="/10" delta={stats.painDelta} deltaGood="down" foot="over 14 days"
+          chart={<Sparkline data={(trend ?? []).map((t) => t.pain)} domain={[0, 10]} color={C.c4} width={112} />} />
+        <Kpi label="Family calls · this week" icon={Users} tone="c2" value={e.familyCalls.thisWeek} delta={e.familyCalls.thisWeek - e.familyCalls.lastWeek} foot={`last week ${e.familyCalls.lastWeek}`}
+          chart={<div className="w-[112px]"><MiniBars data={e.familyCalls.byDay.map((d) => d.count)} labels={e.familyCalls.byDay.map((d) => shortDay(d.date))} color={C.c2} height={28} /></div>} />
       </div>
 
-      {/* ---------- today in tiles ---------- */}
-      <div className="stagger grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Tile label="Mood" icon={HeartPulse} tone="rose" value={mood ? <span className="flex items-center gap-2">{MOOD_EMOJI[mood]}<span className="text-[1.35rem]">{MOOD_WORD[mood]}</span></span> : "—"} foot={e.wellbeing?.highlight ? `“${e.wellbeing.highlight.slice(0, 48)}${e.wellbeing.highlight.length > 48 ? "…" : ""}”` : "from how she sounded"} />
-        <Tile label="Sleep" icon={BedDouble} tone="navy" value={<span className="text-[1.45rem]">{e.wellbeing?.sleep ? SLEEP_WORD[e.wellbeing.sleep] : "—"}</span>} foot={e.wellbeing?.pain?.level ? `${e.wellbeing.pain.where} pain ${e.wellbeing.pain.level}/10` : "no pain mentioned"} />
-        <Tile label="Medicines today" icon={Pill} tone={missed ? "danger" : "forest"} value={<span>{taken}<span className="text-lg text-muted">/{e.meds.length}</span></span>}
-          foot={missed ? `${missed} missed · KaiseHo follows up` : e.adherence14d !== null ? `${e.adherence14d}% over 14 days` : "asked by name"}>
-          <div className="mt-3 flex gap-1">{e.meds.map((m) => <span key={m.medId + m.slot} title={`${m.name} · ${m.slot}`} className={cx("h-1.5 flex-1 rounded-full", m.status === "taken" ? "bg-forest" : m.status === "missed" ? "bg-danger" : "bg-ink/15")} />)}</div>
-        </Tile>
-        <Tile label="Next call" icon={CalendarClock} tone="saffron" value={next || "…"} foot={`daily at ${e.elder.callTimeLocal}${e.lastCall?.at ? ` · last ${timeAgo(e.lastCall.at)}` : ""}`} />
+      {/* ---------- fortnight chart + needs you ---------- */}
+      <div className="grid gap-5 lg:grid-cols-12">
+        <Card className="flex flex-col lg:col-span-8">
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-[12px] font-medium text-muted">From her daily calls</p>
+              <h2 className="text-[16.5px] font-semibold tracking-[-0.015em]">Her last two weeks</h2>
+            </div>
+            <Segmented value={tab} onChange={setTab} options={[{ value: "index", label: "Wellbeing" }, { value: "mood", label: "Mood" }, { value: "pain", label: "Knee pain" }, { value: "meds", label: "Medicines" }]} />
+          </div>
+          <div className="min-h-[300px] flex-1">
+          {!trend ? <Skeleton className="h-full" /> : tab === "meds" ? <DoseChart data={trend} height="100%" />
+              : tab === "index" ? <TrendChart data={chartData} height="100%" domain={[0, 100]} yTicks={[0, 25, 50, 75, 100]} series={[{ key: "index", name: "Wellbeing", color: C.c1 }]} referenceY={w ? { y: w.baseline.mean, label: `her usual ${w.baseline.mean}` } : undefined} />
+              : tab === "mood" ? <TrendChart data={chartData} height="100%" domain={[0, 5]} yTicks={[1, 2, 3, 4, 5]} series={[{ key: "mood", name: "Mood", color: C.c1 }]} format={(v) => `${v}/5`} />
+              : <TrendChart data={chartData} height="100%" domain={[0, 10]} yTicks={[0, 2, 4, 6, 8, 10]} series={[{ key: "pain", name: "Knee pain", color: C.c4 }]} format={(v) => `${v}/10`} band={{ from: 0, to: 3 }} />}
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-sand pt-3">
+            {tab === "meds" ? <><LegendDot color={C.good}>Taken</LegendDot><LegendDot color={C.danger}>Missed</LegendDot></> : tab === "index" ? <><LegendDot color={C.c1}>Daily index (0–100)</LegendDot><LegendDot color={C.faint} dashed>Her usual</LegendDot></> : tab === "pain" ? <><LegendDot color={C.c4}>Pain she reported</LegendDot><LegendDot color={C.good}>Comfortable range</LegendDot></> : <LegendDot color={C.c1}>Mood she reported (1–5)</LegendDot>}
+            {w?.patterns[0] && <p className="ml-auto max-w-[46ch] truncate text-[12px] text-muted"><span className="font-semibold text-ink">Pattern:</span> {w.patterns[0].title}</p>}
+          </div>
+        </Card>
+
+        <div className="flex flex-col gap-5 lg:col-span-4">
+          <Card className={cx(waiting.length > 0 && "k-ring")}>
+            <CardHeader icon={CheckCircle2} tone="saffron" kicker="Errands" title={waiting.length ? `${waiting.length} waiting for your OK` : "Nothing waiting for you"}
+              action={<Link href="/app/errands" className="inline-flex items-center gap-0.5 text-[12px] font-semibold text-saffron hover:underline">All<ArrowUpRight className="size-3.5" /></Link>} />
+            {waiting.length ? (
+              <ul className="space-y-2.5">
+                {waiting.slice(0, 2).map((x) => (
+                  <li key={x.errandId} className="rounded-[14px] border border-sand bg-paper-2 p-3">
+                    <div className="flex items-start gap-3">
+                      <KindIcon kind={x.kind} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13.5px] font-semibold">{errandWhat(x)}</p>
+                        <p className="truncate text-[12px] text-muted">{x.vendorName} · asked {timeAgo(x.createdAt)}</p>
+                      </div>
+                    </div>
+                    <div className="mt-3 flex gap-2">
+                      <Button size="sm" icon={Check} className="flex-1" onClick={async () => { await post(`/elders/${e.elder.elderId}/errands/${x.errandId}/approve`); reloadErrands(); bump(); }}>Go ahead, call them</Button>
+                      <Button size="sm" variant="secondary" href="/app/errands">Details</Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="text-[13px] text-muted">When {n} asks for something on a call, it lands here for one tap.</p>}
+          </Card>
+
+          <Card className="flex-1">
+            <CardHeader icon={CalendarClock} tone="navy" kicker="Coming up" title="Next for her" />
+            <ol className="relative space-y-3.5 before:absolute before:top-2 before:bottom-2 before:left-[15px] before:w-px before:bg-sand">
+              {upNext.slice(0, 4).map((u, i) => (
+                <li key={i}>
+                  <Link href={u.href} className="group relative flex items-start gap-3">
+                    <span className={cx("relative grid size-8 shrink-0 place-items-center rounded-full ring-4 ring-paper", u.tone)}><u.icon className="size-3.5" strokeWidth={2.3} /></span>
+                    <span className="min-w-0 pt-0.5">
+                      <span className="block text-[13.5px] leading-snug font-medium group-hover:underline">{u.t}</span>
+                      {u.d && <span className="flex items-center gap-1 text-[12px] text-muted"><Clock3 className="size-3" />{u.d}</span>}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          </Card>
+        </div>
       </div>
 
       {/* ---------- latest check-in + nudge ---------- */}
       <div className="grid gap-5 lg:grid-cols-12">
         <Card className="lg:col-span-7">
-          <CardHeader icon={PhoneCall} tone="saffron" kicker={e.lastCall?.at ? `Latest check-in · ${clock(e.lastCall.at)}` : "Latest check-in"} title="What she told KaiseHo"
-            action={<Link href="/app/calls" className="inline-flex items-center gap-1 text-xs font-semibold text-saffron hover:underline">All calls <ArrowUpRight className="size-3.5" /></Link>} />
-          {e.lastCall?.summary ? <SummaryBlock summary={e.lastCall.summary} dropcap /> : <p className="text-sm text-muted">No summary yet. Press “Play demo call” to see one appear live.</p>}
+          <CardHeader icon={PhoneCall} tone="saffron" kicker={lastDaily?.startedAt ? `Latest check-in · ${clock(lastDaily.startedAt)} · ${timeAgo(lastDaily.startedAt)}` : "Latest check-in"} title="What she told KaiseHo"
+            action={<Link href="/app/calls" className="inline-flex items-center gap-0.5 text-[12px] font-semibold text-saffron hover:underline">All calls<ArrowUpRight className="size-3.5" /></Link>} />
+          {e.lastCall?.summary ? <SummaryBlock summary={e.lastCall.summary} /> : <p className="text-sm text-muted">No summary yet. Press “Play demo call” to see one appear live.</p>}
+          {lastDaily && (
+            <div className="mt-5 grid grid-cols-2 gap-3 border-t border-sand pt-4 sm:grid-cols-4">
+              <div><p className="text-[11.5px] text-muted">Duration</p><p className="text-[15px] font-semibold tabular">{lastDaily.durationSec ? `${Math.floor(lastDaily.durationSec / 60)}m ${lastDaily.durationSec % 60}s` : "—"}</p></div>
+              <div><p className="text-[11.5px] text-muted">Mood</p><p className="text-[15px] font-semibold tabular">{lastDaily.mood ? `${lastDaily.mood}/5` : "—"}</p></div>
+              <div><p className="text-[11.5px] text-muted">Quality checks</p><p className="text-[15px] font-semibold tabular">{lastDaily.qualityChecks ? `${Object.values(lastDaily.qualityChecks).filter(Boolean).length}/${Object.keys(lastDaily.qualityChecks).length} passed` : "—"}</p></div>
+              <div><p className="text-[11.5px] text-muted">Transcript</p><p className="text-[15px] font-semibold">{lastDaily.transcriptAvailable ? "24 h, then gone" : "Deleted"}</p></div>
+            </div>
+          )}
         </Card>
         <div className="lg:col-span-5"><NudgeCard nudge={e.nudge} starters={starters?.starters ?? []} elderId={e.elder.elderId} name={n} /></div>
       </div>
@@ -138,8 +240,8 @@ export default function OverviewPage() {
       {/* ---------- insights ---------- */}
       <div>
         <div className="mb-3 flex items-end justify-between">
-          <div><p className="k-label text-saffron">AI insights · from her own history</p><h2 className="mt-1 font-display text-[1.45rem] font-semibold tracking-tight">What the numbers say</h2></div>
-          <Link href="/app/wellbeing" className="text-xs font-semibold text-saffron hover:underline">Wellbeing →</Link>
+          <div><p className="text-[12px] font-medium text-muted">AI insights · from her own history</p><h2 className="text-[18px] font-semibold tracking-[-0.02em]">What the numbers say</h2></div>
+          <Link href="/app/wellbeing" className="inline-flex items-center gap-0.5 text-[12px] font-semibold text-saffron hover:underline">Wellbeing<ArrowUpRight className="size-3.5" /></Link>
         </div>
         <InsightCards elderId={e.elder.elderId} wide />
       </div>
@@ -147,8 +249,7 @@ export default function OverviewPage() {
       {/* ---------- family + stories + mind ---------- */}
       <div className="grid gap-5 lg:grid-cols-12">
         <div className="space-y-5 lg:col-span-8"><NeedsBoard elderId={e.elder.elderId} name={n} /><AutomationsTile elderId={e.elder.elderId} n={n} wide /></div>
-        <div className="grid gap-5 lg:col-span-4">
-          <ErrandTile elderId={e.elder.elderId} n={n} />
+        <div className="grid content-start gap-5 lg:col-span-4">
           <LatestStoryTile elderId={e.elder.elderId} n={n} />
           <MindGymCard elderId={e.elder.elderId} name={n} compact />
         </div>

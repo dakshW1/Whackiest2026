@@ -6,6 +6,7 @@ import { useState } from "react";
 import { api, post, type Message, type Profile, type TimelineCall } from "@/lib/api";
 import { MOOD_EMOJI, cap, clock, dayLabel, timeAgo } from "@/lib/format";
 import { useApi, useLive } from "@/lib/live";
+import { Glyph } from "./glyph";
 import { SummaryBlock } from "./cards";
 import { Badge, Button, Card, CardHeader, Empty, Skeleton, cx } from "./ui";
 
@@ -34,18 +35,18 @@ function CallRow({ c, elderId, name, open, onToggle }: { c: TimelineCall; elderI
   const done = c.status === "completed";
   return (
     <li className="relative pl-9">
-      <span className={cx("absolute top-4 left-0 grid size-6 place-items-center rounded-full text-[11px] font-bold ring-4 ring-cream",
+      <span className={cx("absolute top-4 left-0 grid size-6 place-items-center rounded-full text-[11px] font-bold ring-4 ring-paper",
         done ? "bg-forest text-on-forest" : c.status === "no_answer" ? "bg-danger text-white" : "bg-saffron text-on-saffron")}>
         {done ? "✓" : c.status === "no_answer" ? "!" : "•"}
       </span>
-      <div className="rounded-2xl border border-sand bg-ink/[0.025] p-4 transition hover:border-sand-deep">
+      <div className="rounded-[14px] border border-sand bg-paper-2 p-4 transition hover:border-sand-deep">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <p className="font-display font-semibold">{c.startedAt ? dayLabel(c.startedAt.slice(0, 10)) : "—"} <span className="font-normal text-muted">· {clock(c.startedAt)}</span></p>
             <Badge>{c.reason}</Badge>
             {c.mode === "simulated" && <Badge tone="saffron">simulated</Badge>}
             {!done && <Badge tone={c.status === "no_answer" ? "danger" : "saffron"}>{c.status.replace("_", " ")}</Badge>}
-            {c.mood && <span className="text-lg" title={`mood ${c.mood}/5`}>{MOOD_EMOJI[c.mood]}</span>}
+            {c.mood && <Badge tone={c.mood >= 4 ? "forest" : c.mood <= 2 ? "danger" : "warn"} dot>mood {c.mood}/5</Badge>}
           </div>
           <div className="flex items-center gap-3 text-xs text-muted">
             {c.durationSec && <span className="inline-flex items-center gap-1"><Timer className="size-3.5" />{Math.round(c.durationSec / 6) / 10} min</span>}
@@ -179,7 +180,6 @@ export function MessagesPanel({ elderId, name }: { elderId: string; name: string
 }
 
 interface Need { needId: string; item: string; category: string; status: "open" | "claimed" | "done"; claimedBy?: string; urgency: string; source: string; updatedAt: string }
-const CAT: Record<string, string> = { groceries: "🧺", medicine: "💊", gas: "🔥", household: "🧴", repair: "🔧", other: "📦" };
 
 /** Shared household list as a board: open → someone's on it → done. */
 export function NeedsBoard({ elderId, name }: { elderId: string; name: string }) {
@@ -202,7 +202,7 @@ export function NeedsBoard({ elderId, name }: { elderId: string; name: string })
   return (
     <Card>
       <CardHeader icon={ShoppingBasket} tone="saffron" kicker={`From ${name}'s calls · every sibling sees the same list`} title="The household list"
-        action={data?.gas ? <Badge tone={data.gas.daysLeft <= 5 ? "danger" : "neutral"}>🔥 Gas: {data.gas.daysLeft > 0 ? `~${data.gas.daysLeft} days left` : "due now"}</Badge> : undefined} />
+        action={data?.gas ? <Badge tone={data.gas.daysLeft <= 5 ? "danger" : "neutral"}><Glyph name="gas" inline /> Gas: {data.gas.daysLeft > 0 ? `~${data.gas.daysLeft} days left` : "due now"}</Badge> : undefined} />
       <div className="grid gap-3 md:grid-cols-3">
         {cols.map((c) => (
           <div key={c.k} className="rounded-2xl bg-ink/[0.025] p-3 ring-1 ring-sand">
@@ -211,23 +211,23 @@ export function NeedsBoard({ elderId, name }: { elderId: string; name: string })
               {c.items.map((n) => (
                 <li key={n.needId} className={cx("k-glass rounded-xl border p-3", c.k === "done" && "opacity-60")}>
                   <div className="flex items-start gap-2.5">
-                    <span className="text-lg leading-none">{CAT[n.category] ?? "📦"}</span>
+                    <Glyph name={n.category} size="sm" />
                     <div className="min-w-0 flex-1">
                       <p className={cx("text-[13.5px] leading-snug font-semibold", c.k === "done" && "line-through")}>{n.item}</p>
                       <p className="mt-0.5 text-[11px] text-muted">{n.source === "voice" ? `${name} said it` : "added by family"}{n.claimedBy ? ` · ${n.claimedBy}` : ""}{n.urgency === "soon" && n.status === "open" ? " · soon" : ""}</p>
                     </div>
                   </div>
-                  {n.status === "open" && <Button size="sm" className="mt-2.5 w-full" onClick={() => act(n.needId, "claim")}>🙋 I&apos;ll handle it</Button>}
+                  {n.status === "open" && <Button size="sm" className="mt-2.5 w-full" onClick={() => act(n.needId, "claim")}>I&apos;ll handle it</Button>}
                   {(() => {
                     const er = errandFor(n);
                     if (er) return (
                       <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-violet/10 px-3 py-2 text-[12px] ring-1 ring-violet/20">
-                        <span>🤖 {er.vendorName.replace(/\s*\(.*\)$/, "")}: <b>{er.status === "booked" && er.outcome?.etaSpoken ? `booked, ${er.outcome.etaSpoken}` : ERRAND_WORD[er.status]}</b></span>
+                        <span><Glyph name="bot" inline /> {er.vendorName.replace(/\s*\(.*\)$/, "")}: <b>{er.status === "booked" && er.outcome?.etaSpoken ? `booked, ${er.outcome.etaSpoken}` : ERRAND_WORD[er.status]}</b></span>
                         {er.status === "awaiting_approval" && <button className="shrink-0 font-semibold text-saffron-deep underline underline-offset-2" onClick={async () => { await post(`/elders/${elderId}/errands/${er.errandId}/approve`); reload(); bump(); }}>Go ahead</button>}
                       </div>
                     );
                     const s = n.status === "open" ? shopFor(n) : undefined;
-                    return s ? <Button size="sm" variant="secondary" className="mt-1.5 w-full" onClick={() => callShop(n, s.vendorId)}>🤖 KaiseHo, call {s.name.replace(/\s*\(.*\)$/, "")}</Button> : null;
+                    return s ? <Button size="sm" variant="secondary" className="mt-1.5 w-full" onClick={() => callShop(n, s.vendorId)}>KaiseHo, call {s.name.replace(/\s*\(.*\)$/, "")}</Button> : null;
                   })()}
                   {n.status === "claimed" && <Button size="sm" variant="secondary" icon={CheckCheck} className="mt-2.5 w-full" onClick={() => act(n.needId, "done")}>Mark done</Button>}
                 </li>
@@ -339,7 +339,7 @@ export function MindGymCard({ elderId, name, compact }: { elderId: string; name:
             <div className="mt-3 flex h-16 items-end gap-1">
               {k.points.slice(-12).map((p, i) => (
                 <div key={i} className="group relative flex-1">
-                  <div className="rounded-t-md bg-[linear-gradient(180deg,var(--k-rose),color-mix(in_oklab,var(--k-violet)_70%,transparent))] transition-all duration-700" style={{ height: `${Math.max(8, p.pct * 0.64)}px`, opacity: 0.45 + (i / 12) * 0.55 }} />
+                  <div className="rounded-t-[4px] bg-violet transition-all duration-700" style={{ height: `${Math.max(8, p.pct * 0.64)}px`, opacity: 0.45 + (i / 12) * 0.55 }} />
                   <span className="pointer-events-none absolute -top-7 left-1/2 hidden -translate-x-1/2 rounded-md bg-ink px-1.5 py-0.5 text-[10px] whitespace-nowrap text-cream group-hover:block">{p.score}/{p.max}{p.detail ? ` ${p.detail}` : ""}</span>
                 </div>
               ))}
@@ -350,7 +350,7 @@ export function MindGymCard({ elderId, name, compact }: { elderId: string; name:
         ))}
       </div>
       {!compact && (
-        <div className="mt-4 rounded-2xl bg-[linear-gradient(120deg,var(--k-rose-soft),transparent)] p-4 ring-1 ring-rose/20">
+        <div className="mt-4 rounded-2xl bg-rose-soft p-4">
           <p className="k-label text-rose">How it sounds in a call</p>
           <p className="mt-1.5 font-serif text-[16px] italic">“Chaliye ek chhota sa khel! Teen shabd yaad rakhiye: aam, kursi, neela…”</p>
           <p className="mt-1 text-[12px] text-muted">…and just before goodbye: “Ab batayiye, woh teen shabd kaun se the?” Cheered whatever {name} remembers.</p>

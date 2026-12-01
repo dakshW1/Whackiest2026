@@ -5,6 +5,7 @@ import { useState } from "react";
 import { post } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
 import { useApi, useLive } from "@/lib/live";
+import { Glyph } from "./glyph";
 import { Badge, Button, Card, CardHeader, Empty, Skeleton, cx } from "./ui";
 
 /**
@@ -22,17 +23,16 @@ interface LineData {
   team: TeamAgent[];
 }
 
-const KIND: Record<Bridge["kind"], { icon: string; label: string }> = {
-  connect: { icon: "🤝", label: "Family line" }, join_live: { icon: "📞", label: "Joined her call" }, emergency: { icon: "🚨", label: "Emergency ring-all" },
-  parivaar: { icon: "👨‍👩‍👧", label: "Family call" }, kahani: { icon: "📖", label: "Dadi ki Kahani" },
+const KIND: Record<Bridge["kind"], { label: string }> = {
+  connect: { label: "Family line" }, join_live: { label: "Joined her call" }, emergency: { label: "Emergency ring-all" },
+  parivaar: { label: "Family call" }, kahani: { label: "Dadi ki Kahani" },
 };
 const LEG: Record<BridgeLeg["status"], { text: string; tone: string }> = {
   queued: { text: "waiting", tone: "bg-ink/20" }, ringing: { text: "ringing…", tone: "bg-saffron animate-pulse" }, answered: { text: "picked up", tone: "bg-forest" },
-  joined: { text: "on the call", tone: "bg-forest" }, pressed1: { text: "going to her 🏃", tone: "bg-forest" }, pressed2: { text: "talking to her", tone: "bg-forest" },
+  joined: { text: "on the call", tone: "bg-forest" }, pressed1: { text: "going to her", tone: "bg-forest" }, pressed2: { text: "talking to her", tone: "bg-forest" },
   declined: { text: "declined", tone: "bg-danger" }, no_answer: { text: "no answer", tone: "bg-danger" }, busy: { text: "busy", tone: "bg-danger" }, failed: { text: "couldn't connect", tone: "bg-danger" },
   left: { text: "hung up", tone: "bg-ink/25" }, completed: { text: "done", tone: "bg-ink/25" }, cancelled: { text: "stopped", tone: "bg-ink/25" },
 };
-const ROLE_ICON: Record<BridgeLeg["role"], string> = { elder: "👵", family: "👤", neighbour: "🏘️", grandchild: "🧒", hospital: "🏥" };
 
 function BridgeCard({ b, onDone }: { b: Bridge; onDone: () => void }) {
   const { bump } = useLive();
@@ -40,7 +40,7 @@ function BridgeCard({ b, onDone }: { b: Bridge; onDone: () => void }) {
   return (
     <div className={cx("rounded-[20px] border p-4", b.kind === "emergency" && active ? "border-danger/40 bg-danger-soft/60" : active ? "border-forest/30 bg-forest/[0.05]" : "border-sand bg-paper/70")}>
       <div className="flex items-center gap-3">
-        <span className="text-2xl">{KIND[b.kind].icon}</span>
+        <Glyph name={b.kind} size="lg" />
         <div className="min-w-0 flex-1">
           <p className="font-display text-[1rem] font-semibold">{b.kind === "emergency" && b.claimedBy ? `${b.claimedBy} is going to her` : KIND[b.kind].label}</p>
           <p className="text-[11.5px] text-muted">{timeAgo(b.createdAt)}{b.mode === "simulated" ? " · simulated" : " · real phones"}{b.storyQuestion ? ` · “${b.storyQuestion}”` : ""}</p>
@@ -51,7 +51,7 @@ function BridgeCard({ b, onDone }: { b: Bridge; onDone: () => void }) {
       <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
         {b.legs.map((l) => (
           <div key={l.legId} className="flex items-center gap-2.5 rounded-xl bg-paper/80 px-3 py-2 ring-1 ring-sand">
-            <span className="text-lg">{ROLE_ICON[l.role]}</span>
+            <Glyph name={l.role} size="sm" />
             <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{l.who}<span className="ml-1.5 font-normal text-muted">{l.phoneMasked}</span></span>
             <span className={cx("size-2 shrink-0 rounded-full", LEG[l.status].tone)} />
             <span className="text-[12px] text-muted">{LEG[l.status].text}</span>
@@ -74,7 +74,7 @@ function Action({ icon, title, sub, onClick, tone = "paper", danger }: { icon: s
   return (
     <button disabled={busy} onClick={async () => { setBusy(true); setErr(null); try { await onClick(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } }}
       className={cx("group flex w-full items-start gap-3 rounded-[20px] border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-[0_14px_30px_-20px_rgba(0,0,0,.45)] disabled:opacity-60", tone === "saffron" ? "border-saffron/40 bg-saffron/10" : "border-sand-deep bg-paper/80")}>
-      <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-ink/[0.05] text-[22px]">{busy ? <Loader2 className="size-5 animate-spin" /> : icon}</span>
+      {busy ? <span className="grid size-11 shrink-0 place-items-center rounded-[13px] bg-ink/[0.05]"><Loader2 className="size-5 animate-spin" /></span> : <Glyph name={icon} size="lg" />}
       <span className="min-w-0">
         <span className="block font-display text-[1rem] font-semibold">{title}</span>
         <span className="block text-[12.5px] leading-snug text-muted">{sub}</span>
@@ -101,7 +101,7 @@ export function FamilyLineBoard({ elderId, n }: { elderId: string; n: string }) 
       {data.liveCall && (
         <Card tone="saffron" glow>
           <div className="flex flex-wrap items-center gap-4">
-            <span className="relative grid size-12 place-items-center rounded-2xl bg-saffron/20 text-2xl">📞<span className="absolute -right-0.5 -top-0.5 size-3 animate-ping rounded-full bg-forest" /></span>
+            <span className="relative grid size-12 place-items-center rounded-2xl bg-saffron/20 text-saffron"><PhoneForwarded className="size-5" /><span className="absolute -right-0.5 -top-0.5 size-3 animate-ping rounded-full bg-forest" /></span>
             <div className="min-w-0 flex-1">
               <p className="k-label text-saffron">Happening now</p>
               <p className="font-display text-[1.15rem] font-semibold">KaiseHo is on a call with {n}{data.liveCall.agents.length > 1 ? ` (${data.liveCall.agents.join(" → ")})` : ""}</p>
@@ -117,10 +117,10 @@ export function FamilyLineBoard({ elderId, n }: { elderId: string; n: string }) 
           <CardHeader icon={PhoneForwarded} tone="saffron" kicker={data.twilio ? "Real phone calls · from KaiseHo's number · no app needed" : "Simulated (Twilio not set up) · the flow still plays out"} title={`Talk to ${n}, right now`} />
           <div className="grid gap-3 sm:grid-cols-2">
             {kids.map((k) => (
-              <Action key={k.memberId} icon="🤝" title={`Connect ${k.name} ↔ ${n}`} sub={`${k.name}'s phone (${k.phone}) rings first; ${n}'s rings the moment ${k.name} picks up.`} onClick={() => go(`/elders/${elderId}/line/connect`, { memberId: k.memberId })} tone="saffron" />
+              <Action key={k.memberId} icon="connect" title={`Connect ${k.name} ↔ ${n}`} sub={`${k.name}'s phone (${k.phone}) rings first; ${n}'s rings the moment ${k.name} picks up.`} onClick={() => go(`/elders/${elderId}/line/connect`, { memberId: k.memberId })} tone="saffron" />
             ))}
-            <Action icon="👨‍👩‍👧" title="Family call, everyone now" sub={`${n} + ${kids.map((k) => k.name).join(" + ")} on one call. KaiseHo opens with a 20-second update, then leaves.`} onClick={() => go(`/elders/${elderId}/line/group`, { kind: "parivaar" })} />
-            <Action icon="🚨" title="Emergency drill" sub="Every family phone rings with a 15-second briefing: press 1 if you're going, press 2 to talk to her." danger="Rings real phones (marked as a drill)" onClick={() => go(`/elders/${elderId}/line/drill`)} />
+            <Action icon="parivaar" title="Family call, everyone now" sub={`${n} + ${kids.map((k) => k.name).join(" + ")} on one call. KaiseHo opens with a 20-second update, then leaves.`} onClick={() => go(`/elders/${elderId}/line/group`, { kind: "parivaar" })} />
+            <Action icon="emergency" title="Emergency drill" sub="Every family phone rings with a 15-second briefing: press 1 if you're going, press 2 to talk to her." danger="Rings real phones (marked as a drill)" onClick={() => go(`/elders/${elderId}/line/drill`)} />
           </div>
         </Card>
 
@@ -141,7 +141,7 @@ export function FamilyLineBoard({ elderId, n }: { elderId: string; n: string }) 
           <div className="mt-4 divide-y divide-sand border-t border-sand pt-1">
             {past.map((b) => (
               <div key={b.bridgeId} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-[12.5px]">
-                <span>{KIND[b.kind].icon}</span>
+                <Glyph name={b.kind} size="xs" />
                 <span className="min-w-0 flex-1 truncate font-semibold">{KIND[b.kind].label}<span className="font-normal text-muted"> · {b.legs.map((l) => `${l.who}: ${LEG[l.status].text}`).join(" · ")}</span></span>
                 {b.claimedBy && <Badge tone="forest">{b.claimedBy} went</Badge>}
                 <span className="text-muted">{timeAgo(b.createdAt)}</span>
@@ -157,7 +157,7 @@ export function FamilyLineBoard({ elderId, n }: { elderId: string; n: string }) 
           <div className="grid gap-2.5 sm:grid-cols-2">
             {data.team.map((a) => (
               <div key={a.id} className="flex items-start gap-3 rounded-2xl bg-paper/70 p-3 ring-1 ring-sand">
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-navy/10 text-lg">{{ saathi: "🙂", sehat: "🩺", chaukidar: "🛡️", munshi: "🧾", dukaan: "🏪", clinic: "🏥", setu: "🤝" }[a.id] ?? "🤖"}</span>
+                <Glyph name={["saathi", "sehat", "chaukidar", "munshi", "dukaan", "clinic", "setu"].includes(a.id) ? a.id : "bot"} size="lg" />
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-2 text-[13.5px] font-semibold">{a.name}<span className={cx("size-1.5 rounded-full", a.configured ? "bg-forest" : "bg-ink/25")} /></p>
                   <p className="text-[12px] leading-snug text-muted">{a.role}</p>
@@ -179,7 +179,7 @@ export function FamilyLineBoard({ elderId, n }: { elderId: string; n: string }) 
             <div className="space-y-2">
               {data.inbound.map((c) => (
                 <div key={c.callId} className="flex items-start gap-2.5 rounded-xl bg-paper/70 px-3 py-2 ring-1 ring-sand">
-                  <span className="text-lg">{c.kind === "elder" ? "👵" : c.kind === "family" ? "👤" : c.kind === "vendor" ? "🏪" : "❔"}</span>
+                  <Glyph name={c.kind === "elder" ? "elder" : c.kind === "family" ? "family" : c.kind === "vendor" ? "vendor" : "other"} size="sm" />
                   <div className="min-w-0 flex-1">
                     <p className="text-[13px] font-semibold">{c.who}{c.kind === "elder" ? <span className="ml-1.5 text-[11px] font-normal text-forest">✓ check-in</span> : null}</p>
                     <p className="truncate text-[11.5px] text-muted">{c.summary ?? (c.seconds !== undefined && c.seconds < 10 ? "missed call: 'main theek hoon'" : "")}</p>

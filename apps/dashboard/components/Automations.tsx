@@ -9,6 +9,7 @@ import { useRef, useState } from "react";
 import { api, post } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
 import { useApi, useLive } from "@/lib/live";
+import { Glyph } from "./glyph";
 import { Badge, Button, Card, CardHeader, CountUp, Empty, Skeleton, Tile, cx } from "./ui";
 
 /**
@@ -35,7 +36,6 @@ interface AutomationsData {
 }
 type TestResult = { ok: boolean; result: string; links?: Record<string, string> };
 
-const ADV_ICON: Record<string, string> = { heat: "🌡️", storm: "⛈️", rain: "🌧️", cold: "🧣", air: "😷", other: "📣" };
 const rupees = (n?: number) => (n === undefined ? "" : `₹${n.toLocaleString("en-IN")}`);
 const PARAM_LABEL: Record<string, string> = { heatC: "Warn at feels-like (°C)", checkAt: "Check forecast at", sendAt: "Send brief at", waitMin: "Wait before SMS (min)", count: "High readings", days: "Within days", remindDaysBefore: "Remind days before", day: "Day (0 = Sunday)", time: "Time" };
 
@@ -168,7 +168,7 @@ function AdvisoryBanner({ a, elderId, n, onDone }: { a: DayAdvisory; elderId: st
   return (
     <Card tone={a.severity === "warning" ? "saffron" : "paper"} glow={a.severity === "warning"}>
       <div className="flex flex-wrap items-start gap-4">
-        <span className="text-4xl">{ADV_ICON[a.kind] ?? "📣"}</span>
+        <Glyph name={["heat", "storm", "rain", "cold", "air"].includes(a.kind) ? a.kind : "advisory"} size="xl" />
         <div className="min-w-0 flex-1">
           <p className="k-label text-saffron">Today&apos;s advice for {n}{test ? " · test" : ""} · {a.source}</p>
           <p className="mt-1 font-display text-[1.15rem] font-semibold">{a.forFamily}</p>
@@ -183,7 +183,6 @@ function AdvisoryBanner({ a, elderId, n, onDone }: { a: DayAdvisory; elderId: st
 
 // ---------------------------------------------------------------- bills and pension
 
-const DOC_ICON: Record<string, string> = { bill: "🧾", pension: "🏦", delivery: "📦", scam: "🛡️", other: "📄" };
 
 function BillsPanel({ data, elderId, n, onDone }: { data: AutomationsData["bills"]; elderId: string; n: string; onDone: () => void }) {
   const [text, setText] = useState("");
@@ -221,10 +220,10 @@ function BillsPanel({ data, elderId, n, onDone }: { data: AutomationsData["bills
       <p className="mt-2 text-[11.5px] text-muted">On Telegram, just forward the SMS or send a photo to the bot. Account numbers are masked to the last 4 digits.</p>
 
       <div className="mt-4 space-y-2">
-        {data.due.length === 0 && <p className="text-[13px] text-muted">Nothing due. 🎉</p>}
+        {data.due.length === 0 && <p className="text-[13px] text-muted">Nothing due.</p>}
         {data.due.map((b) => (
           <div key={b.billId} className={cx("flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl px-3.5 py-2.5 ring-1", b.overdue ? "bg-danger-soft ring-danger/25" : "bg-paper/70 ring-sand")}>
-            <span className="text-xl">🧾</span>
+            <Glyph name="bill" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13.5px] font-semibold">{b.provider} <span className="tabular">{rupees(b.amount)}</span></p>
               <p className="text-[11.5px] text-muted">{b.overdue ? "Overdue · " : ""}due {b.dueLabel ?? "soon"}{b.refMasked ? ` · ref ${b.refMasked}` : ""} · {b.payer === "elder" ? `${n} pays it (she's reminded)` : "family pays"}</p>
@@ -238,7 +237,7 @@ function BillsPanel({ data, elderId, n, onDone }: { data: AutomationsData["bills
         <div className="mt-4 divide-y divide-sand border-t border-sand pt-1">
           {data.recent.slice(0, 6).map((b) => (
             <div key={b.billId} className="flex items-center gap-3 py-2 text-[12.5px]">
-              <span>{DOC_ICON[b.docType]}</span>
+              <Glyph name={b.docType === "other" ? "doc" : b.docType} size="xs" />
               <span className="min-w-0 flex-1 truncate">{b.docType === "scam" ? <span className="text-danger">{b.summary}</span> : <><b>{b.provider}</b> {rupees(b.amount)}</>}</span>
               <Badge tone={b.status === "paid" || b.status === "received" ? "forest" : b.status === "flagged" ? "danger" : "neutral"}>{b.status === "paid" ? `paid${b.paidBy ? ` · ${b.paidBy}` : ""}` : b.status}</Badge>
               <span className="w-20 text-right text-[11.5px] text-muted">{timeAgo(b.createdAt)}</span>
@@ -285,7 +284,7 @@ function PlansPanel({ plans, elderId, n, onDone }: { plans: AutomationsData["pla
         {plans.length === 0 && <p className="text-[13px] text-muted">Nothing planned. A visit, a video call, a temple trip: tell KaiseHo and {n} has something to look forward to.</p>}
         {plans.map((p) => (
           <div key={p.planId} className="flex items-center gap-3 rounded-2xl bg-paper/70 px-3.5 py-2.5 ring-1 ring-sand">
-            <span className="text-xl">{p.kind === "call" ? "📱" : p.kind === "trip" ? "🛕" : p.kind === "event" ? "🎉" : "🏠"}</span>
+            <Glyph name={p.kind === "call" ? "call" : p.kind === "trip" ? "trip" : p.kind === "event" ? "event" : "visit"} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13.5px] font-semibold">{p.who}: {p.what}</p>
               <p className="text-[11.5px] text-muted">{p.spoken} · {p.elderTold ? `✓ ${n} knows` : `${n} hears it in her next call`}</p>
@@ -463,10 +462,10 @@ export function AutomationsTile({ elderId, n, wide }: { elderId: string; n: stri
       {!data ? <Skeleton className="mt-3 h-12" /> : (
         <div className={cx("mt-2.5 text-[13px]", wide ? "grid gap-x-5 gap-y-2 sm:grid-cols-3" : "space-y-2")}>
           {data.advisory ? (
-            <p className="flex items-start gap-2"><span className="text-xl">{ADV_ICON[data.advisory.kind]}</span><span><b>{data.advisory.forFamily.replace(/^\S+\s/, "")}</b></span></p>
+            <p className="flex items-start gap-2"><Glyph name={["heat", "storm", "rain", "cold", "air"].includes(data.advisory.kind) ? data.advisory.kind : "advisory"} size="sm" /><span><b>{data.advisory.forFamily.replace(/^\S+\s/, "")}</b></span></p>
           ) : <p className="flex items-center gap-2 text-muted"><CloudSun className="size-4" />No weather worries today for {n}.</p>}
-          {due && <p className="flex items-center gap-2"><span>🧾</span><span className={cx(due.overdue && "text-danger")}>{due.provider} {rupees(due.amount)} due {due.dueLabel}</span></p>}
-          {data.plans[0] && <p className="flex items-center gap-2"><span>🗓️</span><span>{data.plans[0].who}: {data.plans[0].what}, {data.plans[0].spoken}</span></p>}
+          {due && <p className="flex items-center gap-2"><Glyph name="bill" size="sm" /><span className={cx(due.overdue && "text-danger")}>{due.provider} {rupees(due.amount)} due {due.dueLabel}</span></p>}
+          {data.plans[0] && <p className="flex items-center gap-2"><Glyph name="plan" size="sm" /><span>{data.plans[0].who}: {data.plans[0].what}, {data.plans[0].spoken}</span></p>}
           <p className={cx("flex items-center gap-1.5 pt-0.5 text-[11.5px] text-muted", wide && "sm:col-span-3")}><Plug className="size-3" />{data.automations.filter((a) => a.enabled).length} of {data.automations.length} automations on</p>
         </div>
       )}

@@ -3,6 +3,7 @@ import { AlarmClock, BellRing, Cake, Check, Ear, HandHelping, IdCard, Loader2, L
 import { useState } from "react";
 import { api, post } from "@/lib/api";
 import { useApi, useLive } from "@/lib/live";
+import { Glyph } from "./glyph";
 import { Badge, Button, Card, CardHeader, cx } from "./ui";
 
 const input = "min-w-0 rounded-xl border border-sand-deep bg-paper px-3 py-2 text-sm outline-none focus:border-saffron";
@@ -32,7 +33,7 @@ export function RemindersCard({ elderId, name }: { elderId: string; name: string
         {list.map((r) => (
           <li key={r.reminderId} className="flex items-center justify-between gap-3 rounded-2xl bg-cream/70 px-4 py-3 ring-1 ring-sand">
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold">{r.kind === "callback" ? "📞 Call her back" : `⏰ ${r.text}`}</p>
+              <p className="truncate text-sm font-semibold">{r.kind === "callback" ? "Call her back" : r.text}</p>
               <p className="text-xs text-muted">{r.whenSpoken} · {r.createdBy?.startsWith("family") ? "set by family" : `${name} asked`}</p>
             </div>
             <Button size="sm" variant="ghost" icon={X} aria-label="Cancel reminder" onClick={async () => { await post(`/elders/${elderId}/reminders/${r.reminderId}/cancel`); reload(); bump(); }}>Cancel</Button>
@@ -92,7 +93,7 @@ export function OccasionsCard({ elderId, name }: { elderId: string; name: string
         {(data?.upcoming ?? []).slice(0, 6).map((o) => (
           <li key={o.id} className="flex items-center justify-between gap-3 rounded-2xl bg-cream/70 px-4 py-3 ring-1 ring-sand">
             <div className="flex min-w-0 items-center gap-3">
-              <span className="text-xl">{o.source === "festival" ? "🪔" : o.kind === "anniversary" ? "💐" : "🎂"}</span>
+              <Glyph name={o.source === "festival" ? "festival" : o.kind === "anniversary" ? "anniversary" : "birthday"} />
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold">{o.title}{o.relation ? <span className="font-normal text-muted"> · {name}'s {o.relation}</span> : null}</p>
                 <p className="text-xs text-muted">{fmt(o.date)} · {o.source === "festival" ? "KaiseHo greets her" : o.isElders ? "KaiseHo wishes her first; you get a nudge the day before" : "KaiseHo offers to send her wish"}</p>

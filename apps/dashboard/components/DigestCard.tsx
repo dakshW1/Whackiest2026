@@ -31,11 +31,11 @@ export function DigestCard({ elderId, name }: { elderId: string; name: string })
 
   return (
     <Card>
-      <CardHeader icon={Headphones} tone="navy" kicker="Every Sunday, 8 PM" title={`This week with ${name}`}
-        action={<Button size="sm" variant="secondary" icon={busy ? Loader2 : RefreshCw} disabled={busy}
-          onClick={async () => { setBusy(true); try { await post(`/elders/${elderId}/digest`); reload(); bump(); } finally { setBusy(false); } }}>
-          {busy ? "Writing…" : d ? "Regenerate" : "Make this week's digest"}
-        </Button>} />
+      <CardHeader icon={Headphones} tone="navy" kicker="Every Sunday · 8 PM" title={`This week with ${name}`} />
+      <Button size="sm" variant="secondary" className="mb-4" icon={busy ? Loader2 : RefreshCw} disabled={busy}
+        onClick={async () => { setBusy(true); try { await post(`/elders/${elderId}/digest`); reload(); bump(); } finally { setBusy(false); } }}>
+        {busy ? "Writing…" : d ? "Regenerate" : "Make this week's digest"}
+      </Button>
       {!d ? (
         <p className="text-sm text-muted">A 60-second audio summary of {name}'s week, ending with one thing to talk about. Sent to your Telegram every Sunday.</p>
       ) : (

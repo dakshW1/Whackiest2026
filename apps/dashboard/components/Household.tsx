@@ -5,6 +5,7 @@ import { useState } from "react";
 import { api, post } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
 import { useApi, useLive } from "@/lib/live";
+import { Glyph } from "./glyph";
 import { Badge, Button, Card, CardHeader, Empty, Skeleton, cx } from "./ui";
 
 /** Household (Ghar): the hisaab of the people who keep her home running, lab tests at home, fasting days. */
@@ -19,7 +20,6 @@ interface HomeData {
   diabetesMeds: string[];
   healthChecks: HealthCheck[];
 }
-const ICON: Record<string, string> = { maid: "🧹", cook: "🍳", milk: "🥛", newspaper: "📰", driver: "🚗", watchman: "💂", other: "🏠" };
 const rupees = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 const monthLabel = (m: string) => new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${m}-01T00:00:00Z`));
 const prevMonth = (m: string) => { const d = new Date(`${m}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); };
@@ -54,7 +54,7 @@ function AddService({ elderId, onDone }: { elderId: string; onDone: () => void }
       catch (x) { setErr((x as Error).message); }
     }}>
       <select value={kind} onChange={(e) => setKind(e.target.value)} className="h-9 rounded-full border border-sand-deep bg-paper px-3 text-[13px]">
-        {["maid", "cook", "milk", "newspaper", "driver", "watchman", "other"].map((k) => <option key={k} value={k}>{ICON[k]} {k}</option>)}
+        {["maid", "cook", "milk", "newspaper", "driver", "watchman", "other"].map((k) => <option key={k} value={k}>{k}</option>)}
       </select>
       <input value={name} onChange={(e) => setName(e.target.value)} placeholder={perUnit ? "e.g. Nandini milk" : "e.g. Sunita"} className="h-9 rounded-full border border-sand-deep bg-paper px-3 text-[13px] outline-none focus:border-saffron" />
       <input value={amount} onChange={(e) => setAmount(e.target.value)} type="number" placeholder={perUnit ? "₹ per unit" : "₹ per month"} className="h-9 w-32 rounded-full border border-sand-deep bg-paper px-3 text-[13px] outline-none focus:border-saffron" />
@@ -88,7 +88,7 @@ export function HouseholdBoard({ elderId, n }: { elderId: string; n: string }) {
             {data.hisaab.lines.map((l) => (
               <div key={l.service.serviceId} className="rounded-2xl bg-paper/70 p-3.5 ring-1 ring-sand">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="text-xl">{ICON[l.service.kind]}</span>
+                  <Glyph name={l.service.kind} />
                   <span className="min-w-0 flex-1"><b className="text-[14px]">{l.service.name}</b><span className="block text-[12px] text-muted">{l.detail}</span></span>
                   <span className="font-display text-[1.15rem] font-semibold tabular">{rupees(l.amount)}</span>
                   {l.paid ? <Badge tone="forest">paid · {l.paid.paidBy}</Badge> : <Button size="sm" icon={Check} onClick={() => act(() => post(`/elders/${elderId}/home/paid`, { serviceId: l.service.serviceId, month: m }))}>Paid</Button>}
@@ -132,7 +132,7 @@ export function HouseholdBoard({ elderId, n }: { elderId: string; n: string }) {
               <Button size="sm" variant="secondary" onClick={() => act(() => post(`/elders/${elderId}/fast`, { occasion: "Ekadashi" }), "Fast noted for tomorrow")}>She&apos;s fasting tomorrow</Button>
               {data.fastingPlan && <span className="text-[11px] text-muted">set by {data.fastingPlan.setBy} {timeAgo(data.fastingPlan.setAt)}</span>}
             </div>
-            {data.fasts.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{data.fasts.map((f) => <Badge key={f.date} tone="saffron">🪔 {f.date}{f.occasion ? ` · ${f.occasion}` : ""}</Badge>)}</div>}
+            {data.fasts.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{data.fasts.map((f) => <Badge key={f.date} tone="saffron">{f.date}{f.occasion ? ` · ${f.occasion}` : ""}</Badge>)}</div>}
           </Card>
 
           <Card>

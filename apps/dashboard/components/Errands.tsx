@@ -1,12 +1,13 @@
 "use client";
 import type { Errand, ErrandStatus, VendorKind } from "@kaiseho/shared";
-import { ArrowUpRight, Ban, Bot, Check, CheckCheck, Lock, MessageSquareText, PhoneCall, PhoneOutgoing, Plus, RotateCcw, ShieldCheck, Store, UserRound, X } from "lucide-react";
+import { ArrowUpRight, Ban, Bot, Car, Check, CheckCheck, Flame, FlaskConical, Lock, MessageSquareText, PhoneCall, PhoneOutgoing, Pill, Plus, RotateCcw, ShieldCheck, ShoppingBasket, Store, UserRound, Wrench, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { api, post } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
 import { useApi, useLive } from "@/lib/live";
-import { Badge, Button, Card, CardHeader, CountUp, Empty, Skeleton, Tile, cx } from "./ui";
+import { Donut, Kpi } from "./charts";
+import { Badge, Button, Card, CardHeader, CountUp, Empty, Skeleton, cx } from "./ui";
 
 /**
  * Errands ("Ho Jayega"): KaiseHo phones her saved shops. The family sees every step,
@@ -19,7 +20,18 @@ export interface ShopView {
 }
 export interface ErrandsData { errands: Errand[]; vendors: ShopView[]; stats: { month: number; done: number; waiting: number; needsYou: number; calls: number } }
 
-export const KIND_ICON: Record<VendorKind, string> = { gas: "🔥", chemist: "💊", grocery: "🧺", repair: "🔧", lab: "🧪", driver: "🛺", other: "🏪" };
+const KIND_LUCIDE: Record<VendorKind, { icon: LucideIcon; tone: string }> = {
+  gas: { icon: Flame, tone: "bg-saffron-soft text-saffron" }, chemist: { icon: Pill, tone: "bg-teal-soft text-teal" }, grocery: { icon: ShoppingBasket, tone: "bg-good-soft text-good" },
+  repair: { icon: Wrench, tone: "bg-violet-soft text-violet" }, lab: { icon: FlaskConical, tone: "bg-rose-soft text-rose" }, driver: { icon: Car, tone: "bg-warn-soft text-warn" }, other: { icon: Store, tone: "bg-ink/[0.06] text-muted" },
+};
+/** Shop-kind tile (gas, chemist, kirana…). `inline` renders just the glyph. */
+export function KindIcon({ kind, size = "md", inline }: { kind: VendorKind; size?: "sm" | "md" | "lg"; inline?: boolean }) {
+  const k = KIND_LUCIDE[kind] ?? KIND_LUCIDE.other;
+  if (inline) return <k.icon className={cx("size-[1em]", k.tone.split(" ").find((c) => c.startsWith("text-")))} strokeWidth={2.2} />;
+  const box = size === "sm" ? "size-7 rounded-[8px]" : size === "lg" ? "size-11 rounded-[13px]" : "size-9 rounded-[11px]";
+  const ico = size === "sm" ? "size-3.5" : size === "lg" ? "size-5" : "size-[17px]";
+  return <span className={cx("grid shrink-0 place-items-center", box, k.tone)}><k.icon className={ico} strokeWidth={2.2} /></span>;
+}
 const KIND_LABEL: Record<VendorKind, string> = { gas: "Gas agency", chemist: "Chemist", grocery: "Grocery", repair: "Repairs", lab: "Lab", driver: "Driver", other: "Shop" };
 const LANG: Record<string, string> = { kn: "Kannada", hi: "Hindi", en: "English" };
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -101,7 +113,7 @@ export function ErrandCard({ e, elderId, shops, onDone }: { e: Errand; elderId: 
   return (
     <article className={cx("k-glass relative overflow-hidden rounded-[22px] border p-4.5", e.status === "calling" && "k-ring", (e.status === "needs_family" || e.status === "failed") && "border-danger/35")}>
       <div className="flex items-start gap-3">
-        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-ink/[0.05] text-[22px] ring-1 ring-sand">{KIND_ICON[e.kind]}</span>
+        <KindIcon kind={e.kind} size="lg" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <p className="truncate font-display text-[1.02rem] font-semibold tracking-tight">{e.intent === "ask" ? `“${errandWhat(e)}”` : errandWhat(e)}</p>
@@ -121,12 +133,12 @@ export function ErrandCard({ e, elderId, shops, onDone }: { e: Errand; elderId: 
           {e.status === "answered" && o.answer ? <><span className="font-semibold">They said:</span> {o.answer}</> : o.summary}
           {(o.reference || o.price) && e.status !== "answered" && (
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {o.etaSpoken && <Badge tone="forest">🗓️ {o.etaSpoken}</Badge>}
+              {o.etaSpoken && <Badge tone="forest">{o.etaSpoken}</Badge>}
               {o.price && <Badge tone="neutral">₹{o.price}{e.payment === "cash_on_delivery" ? " · cash on delivery" : ""}</Badge>}
               {o.reference && <Badge tone="neutral">ref {o.reference}</Badge>}
             </div>
           )}
-          {e.priceFlag && <p className="mt-2 font-semibold text-danger">💸 {e.priceFlag}</p>}
+          {e.priceFlag && <p className="mt-2 font-semibold text-danger">{e.priceFlag}</p>}
           {o.substituteOffered && <p className="mt-2">They offered <b>{o.substituteOffered}</b>. KaiseHo did not accept it. Check with her doctor if unsure.</p>}
         </div>
       )}
@@ -140,7 +152,7 @@ export function ErrandCard({ e, elderId, shops, onDone }: { e: Errand; elderId: 
 
       {manual && (
         <div className="mt-3 rounded-2xl bg-saffron-soft px-3.5 py-3 text-[13px] ring-1 ring-saffron/25">
-          <p className="font-semibold">☎️ {manual.phone}</p><p className="mt-1 font-serif text-[14px] italic">{manual.script}</p>
+          <p className="font-semibold">{manual.phone}</p><p className="mt-1 font-serif text-[14px] italic">{manual.script}</p>
         </div>
       )}
 
@@ -191,7 +203,7 @@ export function NewErrand({ elderId, shops, n, onDone }: { elderId: string; shop
       <div className="flex flex-wrap gap-2">
         {usable.map((s) => (
           <button key={s.vendorId} onClick={() => setVendorId(s.vendorId)} className={cx("flex items-center gap-2 rounded-full px-3.5 py-2 text-[13px] ring-1 transition", v.vendorId === s.vendorId ? "bg-ink text-cream ring-ink" : "bg-ink/[0.04] ring-sand-deep hover:ring-ink/30")}>
-            <span>{KIND_ICON[s.kind]}</span>{shortName(s.name)}{!s.openNow && <span className="text-[10.5px] opacity-60">· closed</span>}
+            <KindIcon kind={s.kind} inline />{shortName(s.name)}{!s.openNow && <span className="text-[10.5px] opacity-60">· closed</span>}
           </button>
         ))}
       </div>
@@ -228,7 +240,7 @@ function ShopCard({ v, elderId, onDone }: { v: ShopView; elderId: string; onDone
   return (
     <div className="k-glass rounded-[20px] border p-4">
       <div className="flex items-start gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-ink/[0.05] text-xl ring-1 ring-sand">{KIND_ICON[v.kind]}</span>
+        <KindIcon kind={v.kind} size="lg" />
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{v.name}</p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12px] text-muted">
@@ -238,7 +250,7 @@ function ShopCard({ v, elderId, onDone }: { v: ShopView; elderId: string; onDone
         </div>
       </div>
       <div className="mt-3 space-y-1.5 text-[12px] text-muted">
-        <p>🕘 {v.hours ? `${v.hours.open}–${v.hours.close}${v.hours.closedDays.length ? ` · closed ${v.hours.closedDays.map((d) => DAYS[d]).join(", ")}` : ""}` : "09:00–20:00"} · ☎️ {v.phone}{v.customerRef ? ` · no. ${v.customerRef}` : ""}</p>
+        <p>{v.hours ? `${v.hours.open}–${v.hours.close}${v.hours.closedDays.length ? ` · closed ${v.hours.closedDays.map((d) => DAYS[d]).join(", ")}` : ""}` : "09:00–20:00"} · ☎️ {v.phone}{v.customerRef ? ` · no. ${v.customerRef}` : ""}</p>
         {v.notes && <p className="italic">“{v.notes}”</p>}
         <div className="flex items-center justify-between gap-2"><Sparkline prices={v.prices} />{v.lastErrand && <span>last: {STATUS[v.lastErrand.status].label.toLowerCase()} · {timeAgo(v.lastErrand.at)}</span>}</div>
       </div>
@@ -263,7 +275,7 @@ function AddShop({ elderId, onDone }: { elderId: string; onDone: () => void }) {
     }}>
       <input className={input} placeholder="Shop name, e.g. Apollo Pharmacy" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
       <div className="grid grid-cols-2 gap-2">
-        <select className={input} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as VendorKind })}>{(Object.keys(KIND_LABEL) as VendorKind[]).map((k) => <option key={k} value={k}>{KIND_ICON[k]} {KIND_LABEL[k]}</option>)}</select>
+        <select className={input} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as VendorKind })}>{(Object.keys(KIND_LABEL) as VendorKind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select>
         <select className={input} value={f.language} onChange={(e) => setF({ ...f, language: e.target.value })}>{Object.entries(LANG).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
       </div>
       <input className={input} placeholder="Phone, e.g. +91 98450 12345" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
@@ -294,20 +306,15 @@ export function ErrandsBoard({ elderId, n }: { elderId: string; n: string }) {
   const history = data.errands.filter((e) => !active.includes(e)).slice(0, 12);
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile label="Calls this month" icon={PhoneOutgoing} value={<CountUp value={data.stats.calls} />} foot={`${data.stats.month} errands for ${n}`} />
-        <Tile label="Done" icon={CheckCheck} tone="forest" value={<CountUp value={data.stats.done} />} foot="booked, answered or delivered" />
-        <Tile label="On the way" icon={Bot} tone="navy" value={<CountUp value={data.stats.waiting} />} foot="queued or calling now" />
-        <Tile label="Needs you" icon={UserRound} tone={data.stats.needsYou ? "danger" : "teal"} value={<CountUp value={data.stats.needsYou} />} foot="a yes, or a decision" />
+      <div className="stagger grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi label="Shop calls this month" icon={PhoneOutgoing} tone="c1" value={<CountUp value={data.stats.calls} />} foot={`${data.stats.month} errands for ${n}`} />
+        <Kpi label="Done" icon={CheckCheck} tone="c5" value={<CountUp value={data.stats.done} />} foot="booked, answered or delivered" />
+        <Kpi label="On the way" icon={Bot} tone="c2" value={<CountUp value={data.stats.waiting} />} foot="queued or calling now" />
+        <Kpi label="Needs you" icon={UserRound} tone={data.stats.needsYou ? "c4" : "c3"} value={<CountUp value={data.stats.needsYou} />} foot="a yes, or a decision" />
       </div>
       <div className="grid gap-5 lg:grid-cols-12">
         <div className="lg:col-span-8"><NewErrand elderId={elderId} shops={data.vendors} n={n} onDone={reload} /></div>
-        <Card tone="forest" className="lg:col-span-4">
-          <p className="k-label text-[color:var(--k-muted)]">The rules, in code not in a prompt</p>
-          <ul className="mt-3 space-y-3">
-            {RULES.map((r) => <li key={r.t} className="flex gap-3"><r.icon className="mt-0.5 size-4 shrink-0 text-saffron" /><div><p className="text-[13.5px] font-semibold">{r.t}</p><p className="text-[12.5px] leading-snug text-[color:var(--k-muted)]">{r.d}</p></div></li>)}
-          </ul>
-        </Card>
+        <SpendCard errands={data.errands} />
       </div>
       <Card>
         <CardHeader icon={Bot} tone="rose" kicker="Live · every sibling sees the same cards on Telegram" title="Errands in progress & today" />
@@ -318,13 +325,20 @@ export function ErrandsBoard({ elderId, n }: { elderId: string; n: string }) {
         <CardHeader icon={Store} tone="saffron" kicker={`${data.vendors.length} saved · the only numbers KaiseHo can ever call`} title={`${n}'s shops`} />
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{data.vendors.map((v) => <ShopCard key={v.vendorId} v={v} elderId={elderId} onDone={reload} />)}<AddShop elderId={elderId} onDone={reload} /></div>
       </Card>
+      <div className="grid gap-5 lg:grid-cols-12">
+      <Card tone="forest" className="lg:col-span-4">
+        <p className="k-label text-[color:var(--k-muted)]">The rules, in code not in a prompt</p>
+        <ul className="mt-3 space-y-3.5">
+          {RULES.map((r) => <li key={r.t} className="flex gap-3"><span className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-white/[0.07]"><r.icon className="size-4 text-saffron" /></span><div><p className="text-[13.5px] font-semibold">{r.t}</p><p className="text-[12.5px] leading-snug text-[color:var(--k-muted)]">{r.d}</p></div></li>)}
+        </ul>
+      </Card>
       {history.length > 0 && (
-        <Card>
+        <Card className="lg:col-span-8">
           <CardHeader icon={CheckCheck} tone="forest" kicker="Fair-price watch flags anything 15% above her usual" title="History" />
           <div className="divide-y divide-sand">
             {history.map((e) => (
               <div key={e.errandId} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5 text-[13px]">
-                <span className="text-lg">{KIND_ICON[e.kind]}</span>
+                <KindIcon kind={e.kind} size="sm" />
                 <span className="min-w-0 flex-1 truncate font-semibold">{errandWhat(e)}<span className="font-normal text-muted"> · {shortName(e.vendorName)}</span></span>
                 {e.outcome?.price ? <span className={cx("tabular", e.priceFlag && "font-semibold text-danger")}>₹{e.outcome.price}</span> : null}
                 <Badge tone={STATUS[e.status].tone}>{STATUS[e.status].label}</Badge>
@@ -334,7 +348,34 @@ export function ErrandsBoard({ elderId, n }: { elderId: string; n: string }) {
           </div>
         </Card>
       )}
+      </div>
     </div>
+  );
+}
+
+const SHOP_COLORS = ["var(--k-c1)", "var(--k-c2)", "var(--k-c3)", "var(--k-c4)", "var(--k-c5)"];
+/** Where her money went: every price a shop quoted on a booked or delivered errand. */
+function SpendCard({ errands }: { errands: Errand[] }) {
+  const byShop = new Map<string, number>();
+  for (const e of errands) if (e.outcome?.price && (e.status === "booked" || e.status === "delivered" || e.status === "answered")) byShop.set(shortName(e.vendorName), (byShop.get(shortName(e.vendorName)) ?? 0) + e.outcome.price);
+  const rows = [...byShop.entries()].sort((a, b) => b[1] - a[1]).map(([name, value], i) => ({ name, value, color: SHOP_COLORS[i % SHOP_COLORS.length] }));
+  const total = rows.reduce((a, b) => a + b.value, 0);
+  return (
+    <Card className="lg:col-span-4">
+      <CardHeader icon={Store} tone="teal" kicker="Quoted by her shops · cash on delivery" title="Where the money went" />
+      <div className="flex items-center gap-5">
+        <Donut data={rows} size={136} thickness={16} center={<div><p className="text-[1.25rem] leading-none font-semibold tracking-[-0.03em] tabular">₹{total.toLocaleString("en-IN")}</p><p className="mt-1 text-[11px] text-muted">total</p></div>} />
+        <ul className="min-w-0 flex-1 space-y-2.5">
+          {rows.map((r) => (
+            <li key={r.name} className="text-[12.5px]">
+              <div className="flex items-center gap-2"><span className="size-2 shrink-0 rounded-full" style={{ background: r.color }} /><span className="min-w-0 flex-1 truncate">{r.name}</span><span className="font-semibold tabular">₹{r.value}</span></div>
+            </li>
+          ))}
+          {!rows.length && <li className="text-[12.5px] text-muted">No bookings yet.</li>}
+        </ul>
+      </div>
+      <p className="mt-4 text-[12px] text-muted">KaiseHo never pays. It only records the price the shop said, and flags anything 15% above her usual.</p>
+    </Card>
   );
 }
 
@@ -350,7 +391,7 @@ export function ErrandTile({ elderId, n }: { elderId: string; n: string }) {
         <p className="mt-3 text-[13px] text-muted">KaiseHo can phone {n}&apos;s gas agency, chemist or kirana for you. <Link href="/app/errands" className="font-semibold text-ink underline decoration-saffron underline-offset-4">Send it on an errand</Link></p>
       ) : (
         <>
-          <p className="mt-2.5 flex items-center gap-2 font-display text-[1.05rem] font-semibold"><span className="text-xl">{KIND_ICON[e.kind]}</span><span className="truncate">{errandWhat(e)}</span></p>
+          <p className="mt-2.5 flex items-center gap-2 font-display text-[1.05rem] font-semibold"><KindIcon kind={e.kind} size="sm" /><span className="truncate">{errandWhat(e)}</span></p>
           <p className="mt-1 text-[12.5px] text-muted">{shortName(e.vendorName)} · <span className={cx(STATUS[e.status].tone === "danger" && "text-danger", STATUS[e.status].tone === "forest" && "text-forest")}>{e.status === "booked" && e.outcome?.etaSpoken ? `booked, ${e.outcome.etaSpoken}` : STATUS[e.status].label.toLowerCase()}</span></p>
           {e.status === "awaiting_approval" && <Button size="sm" icon={Check} className="mt-3 w-full" onClick={async () => { await post(`/elders/${elderId}/errands/${e.errandId}/approve`); reload(); bump(); }}>Go ahead, call them</Button>}
         </>
