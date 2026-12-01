@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { DEMO, seedDemo } from "../src/packs/kaiseho/seed";
 import { setRepo, getRepo } from "../src/repo";
@@ -82,6 +83,16 @@ describe("smartwatch sync (Health Connect → Life Dashboard webhook)", () => {
     const j = await r.json();
     expect(j.connected).toBe(true);
     expect(j.days.map((d: { date: string }) => d.date)).toEqual(expect.arrayContaining(["2026-11-30", "2026-12-01"]));
+  });
+
+  it("a QR-paired phone is accepted by its HMAC signature alone (no header typed)", async () => {
+    (env as { HEALTH_SYNC_SECRET?: string }).HEALTH_SYNC_SECRET = "pairing-secret-for-tests";
+    const raw = JSON.stringify({ test: true, message: "Test ping from Life Dashboard" });
+    const sign = (secret: string) => `sha256=${createHmac("sha256", secret).update(raw).digest("hex")}`;
+    const send = (sig: string) => watchWebhook.request("/", { method: "POST", headers: { "Content-Type": "application/json", "X-Signature": sig }, body: raw });
+    expect((await send(sign("pairing-secret-for-tests"))).status).toBe(200);
+    expect((await send(sign("someone-else"))).status).toBe(401);
+    (env as { HEALTH_SYNC_SECRET?: string }).HEALTH_SYNC_SECRET = undefined;
   });
 
   it("local time conversion uses her time zone", () => {
