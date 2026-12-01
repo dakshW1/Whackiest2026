@@ -278,9 +278,12 @@ async function ensureWebhook(): Promise<boolean> {
   try {
     type W = { webhook_id: string; name?: string; webhook_url?: string };
     const list = await el<{ webhooks: W[] }>("GET", "/v1/workspace/webhooks");
-    let id = list.webhooks.find((w) => w.name === "kaiseho-postcall" || w.webhook_url === url)?.webhook_id;
-    if (id && env.ELEVENLABS_WEBHOOK_SECRET && list.webhooks.find((w) => w.webhook_id === id)?.webhook_url === url) {
-      console.log("✓ Post-call webhook already set");
+    const ours = list.webhooks.filter((w) => w.name === "kaiseho-postcall" || w.webhook_url === url);
+    let id = ours.find((w) => w.webhook_url === url)?.webhook_id;
+    // Old tunnels leave old copies behind: remove them (they'd fail and confuse the lookup).
+    for (const w of ours.filter((x) => x.webhook_id !== id)) await el("DELETE", `/v1/workspace/webhooks/${w.webhook_id}`).catch(() => {});
+    if (id && env.ELEVENLABS_WEBHOOK_SECRET) {
+      console.log("✓ Post-call webhook already set (secret unchanged)");
     } else {
       if (id) await el("DELETE", `/v1/workspace/webhooks/${id}`).catch(() => {});
       const r = await el<{ webhook_id: string; webhook_secret?: string }>("POST", "/v1/workspace/webhooks", {

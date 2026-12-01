@@ -67,6 +67,15 @@ twilioRoutes.post("/rec", async (c) => {
   return c.text("ok");
 });
 
+/** "A message from Amma" call: press 1 → put through to her. */
+twilioRoutes.post("/relay", async (c) => {
+  const p = await form(c);
+  if (!p) return c.text("forbidden", 403);
+  if (p.Digits !== "1") return xml(c, twimlSay("<Hangup/>"));
+  const { relayConnect } = await import("../packs/kaiseho/familyLine");
+  return xml(c, await relayConnect(c.req.query("e") ?? "", c.req.query("m") ?? "", p.CallSid ?? ""));
+});
+
 /** Fallback for any TwiML URL we didn't expect. */
 twilioRoutes.all("/noop", (c) => xml(c, twimlSay("<Hangup/>")));
 

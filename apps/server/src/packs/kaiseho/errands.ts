@@ -349,6 +349,8 @@ export interface CreateErrandInput {
   preApproved?: string;
   /** Automations on a demo server: never auto-dial, always wait for a family tap. */
   noDial?: boolean;
+  /** UTC ISO: don't call the shop before this (she asked for a time). */
+  callAfter?: string;
 }
 
 export async function createErrand(elder: Elder, input: CreateErrandInput): Promise<{ errand: Errand; merged: boolean }> {
@@ -380,6 +382,7 @@ export async function createErrand(elder: Elder, input: CreateErrandInput): Prom
     elderId: elder.elderId, familyId: elder.familyId, errandId: newId("err"), vendorId: v.vendorId, vendorName: v.name, kind: v.kind, intent: input.intent,
     items: input.intent === "order" ? items : [], question: input.intent === "ask" ? question : undefined, preferredWindow: input.preferredWindow ? redactPII(input.preferredWindow).slice(0, 60) : undefined,
     payment: input.payment ?? "cash_on_delivery", requestedBy: input.requestedBy, status: "awaiting_approval", attempts: [], disclosed: [], createdAt: nowIso(), updatedAt: nowIso(),
+    callAfter: input.callAfter,
   };
 
   // Link it to her household list (or add it there, so every sibling sees it).
@@ -463,7 +466,9 @@ async function queue(e: Errand, elder: Elder, at?: Date): Promise<void> {
   const repo = getRepo();
   const v = await repo.getVendor(elder.familyId, e.vendorId);
   if (!v) return;
-  let when = at ?? new Date();
+  // Her own time wins ("call him at 3:15"), unless it has already passed.
+  const asked = e.callAfter && Date.parse(e.callAfter) > Date.now() ? new Date(e.callAfter) : undefined;
+  let when = at && asked ? (at > asked ? at : asked) : at ?? asked ?? new Date();
   if ((await dialsToday(elder)) >= ERRAND_LIMITS.perElderPerDay || (await dialsToday(elder, v.vendorId)) >= ERRAND_LIMITS.perVendorPerDay) {
     when = nextOpening(v, elder.tz, localToUtc(`${addDays(localDate(elder.tz), 1)}T00:00:00`, elder.tz));
   }

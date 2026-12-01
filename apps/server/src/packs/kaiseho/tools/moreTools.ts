@@ -437,9 +437,11 @@ export const log_brain_game: AgentTool<typeof gameShape> = {
 // ---------------- request_errand (T2): "shall I ask the gas agency to send one?" ----------------
 const errandShape = {
   elder_id, call_id,
-  kind: z.enum(["gas", "chemist", "grocery", "repair", "lab", "driver", "other"]).describe("Which of her saved shops: gas agency, chemist, grocery, repairs..."),
+  kind: z.enum(["gas", "chemist", "grocery", "repair", "lab", "driver", "other"]).describe("Which of her saved shops: gas agency, chemist, grocery, repair = electrician/plumber/carpenter, lab..."),
+  what: z.string().min(3).max(120).optional().describe("What's needed or what's wrong, in English, e.g. 'hall electrical switchboard faulty, needs an electrician today'"),
   items: z.array(z.object({ name: z.string().min(2).max(60), qty: z.string().max(20).optional() })).max(8).optional().describe("What she needs (gas: can be empty)"),
-  preferred_window: z.string().max(60).optional().describe("When she'd like it, in her words, e.g. 'tomorrow morning'"),
+  preferred_window: z.string().max(60).optional().describe("When she'd like it done, in her words, e.g. 'today', 'tomorrow morning'"),
+  call_at: z.string().max(20).optional().describe("If she asked for the shop to be called at a time: '15:15', '3:15 pm', or 'after this call'"),
   elder_consented: z.boolean().describe("true only after she said yes to KaiseHo calling the shop"),
 };
 export const request_errand: AgentTool<typeof errandShape> = {
@@ -450,8 +452,41 @@ export const request_errand: AgentTool<typeof errandShape> = {
     label: (a, r) => `🤖 ${a.kind === "gas" ? "Gas booking" : "Errand"} requested by her: ${r.shop ?? a.kind} (${r.status ?? "?"})`,
     run: async (a, { elder }) => {
       await ensureCall(elder.elderId, a.call_id);
-      const { errand: e } = await createErrand(elder, { kind: a.kind, intent: "order", items: a.items, preferredWindow: a.preferred_window, requestedBy: "elder" });
-      return { ok: true, shop: e.vendorName, status: e.status, say: e.status === "needs_family" ? "Tell her the family will call the shop for her." : `Tell her you've asked the family, KaiseHo will call ${e.vendorName}, and she'll hear the date in her next call.` };
+      const { parseWhen } = await import("../relays");
+      const at = a.call_at ? parseWhen(a.call_at, elder) : undefined;
+      const items = a.items?.length ? a.items : a.what ? [{ name: a.what.slice(0, 60) }] : undefined;
+      const window = a.preferred_window ?? (at ? `call at ${new Intl.DateTimeFormat("en-IN", { timeZone: elder.tz, hour: "numeric", minute: "2-digit" }).format(at)}` : undefined);
+      const { errand: e } = await createErrand(elder, { kind: a.kind, intent: "order", items, preferredWindow: window, callAfter: at?.toISOString(), requestedBy: "elder" });
+      const primary = (await getRepo().listMembers(elder.familyId)).find((m) => m.role === "primary")?.name ?? "the family";
+      const when = at ? ` at ${new Intl.DateTimeFormat("en-IN", { timeZone: elder.tz, hour: "numeric", minute: "2-digit" }).format(at)}` : "";
+      return { ok: true, shop: e.vendorName, status: e.status, say: e.status === "needs_family" ? `Tell her ${primary} will call the shop for her.` : e.status === "awaiting_approval" ? `Tell her: ${primary} has been sent a message to approve it, and as soon as he does, KaiseHo will call ${e.vendorName}${when}. She'll hear the result in her next call.` : `Tell her KaiseHo will call ${e.vendorName}${when} and tell her what they said.` };
+    },
+  },
+};
+
+// ---------------- message_family (T2): "Ravi ko 3:15 pe bolna 5 baje se pehle na aaye" ----------------
+const relayShape = {
+  elder_id, call_id,
+  who: z.enum(["primary", "secondary", "all"]).describe("primary = her main child (family_contact_name), secondary = the other child, all = both"),
+  message: z.string().min(2).max(300).describe("Her message in English, in her own words: e.g. 'Please don't come before 5 PM; come after 5 so I can open the door'"),
+  when: z.string().max(20).optional().describe("'now' (default) or the time she said: '15:15', '3:15 pm'"),
+  how: z.enum(["telegram", "call", "both"]).optional().describe("'call' if she said to phone/talk to them ('baat karna', 'call karke bolna'), 'both' to be safe; default telegram"),
+  elder_consented: z.boolean().describe("true: she asked for it"),
+};
+export const message_family: AgentTool<typeof relayShape> = {
+  description: "She asks you to tell, ask or call her son/daughter something, now or at a time ('Ravi ko bolna…', 'Ravi se 3:15 pe baat karna', 'call Priya at 6 and tell her…'). KaiseHo sends it on Telegram and/or PHONES them at that time and reads it out (they can press 1 to talk to her). Always use this instead of promising to pass it on.",
+  shape: relayShape,
+  spec: {
+    name: "message_family", tier: "T2",
+    label: (a, r) => `💬 For ${String(r.to ?? a.who)}${a.when && a.when !== "now" ? ` at ${a.when}` : ""}${a.how && a.how !== "telegram" ? " (phone call)" : ""}: "${a.message.slice(0, 50)}"`,
+    run: async (a, { elder }) => {
+      if (!a.elder_consented) throw new ToolRejected("she hasn't asked for it", "only pass on messages she asks you to send");
+      await ensureCall(elder.elderId, a.call_id);
+      const { scheduleRelay } = await import("../relays");
+      const r = await scheduleRelay(elder, { who: a.who, text: a.message, when: a.when, how: a.how, callId: a.call_id });
+      const at = new Intl.DateTimeFormat("en-IN", { timeZone: elder.tz, hour: "numeric", minute: "2-digit" }).format(r.at);
+      const names = r.to.map((m) => m.name).join(" and ");
+      return { ok: true, to: names, at, say: `Tell her: "I'll ${a.how === "call" || a.how === "both" ? "call" : "message"} ${names} at ${at} and tell them exactly that."` };
     },
   },
 };
@@ -484,6 +519,6 @@ export const PHASE1_TOOLS = {
   update_call_preferences, record_consent, raise_emergency, log_scam_drill, request_appointment,
   get_shared_with_family, keep_private, log_life_certificate, relay_wish,
   log_vital, add_need, save_life_story, log_brain_game,
-  request_errand, confirm_errand_delivered,
+  request_errand, confirm_errand_delivered, message_family,
 };
 

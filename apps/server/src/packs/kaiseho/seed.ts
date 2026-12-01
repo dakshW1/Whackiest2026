@@ -35,6 +35,8 @@ export async function seedDemo(opts: { resetEvents?: boolean; inLaws?: boolean }
     city: "Mysuru", lat: 12.2958, lon: 76.6394, address: "4th Cross, Saraswathipuram, Mysuru", tz: "Asia/Kolkata",
     callTimeLocal: "09:00", callDays: [0, 1, 2, 3, 4, 5, 6], conditions: ["hypertension", "type 2 diabetes", "knee arthritis"],
     status: "active", privacy: { shareMedicines: true, shareWellbeing: true, shareMemories: true }, createdAt,
+    // Emergency desk rung with her details in an emergency (demo: placeholder unless DEMO_HOSPITAL_PHONE is set).
+    hospital: { name: "Apollo BGS Hospital (emergency desk)", phone: process.env.DEMO_HOSPITAL_PHONE || "+910000000016" },
     clinics: [{ clinicId: "clinic_rao", name: "Rao Clinic, Mysuru", doctor: "Dr. Rao", phone: process.env.DEMO_CLINIC_PHONE || "+910000000009" }],
     // Retired school teacher: state pension through her bank; life certificate due every November (P2-9).
     pension: { pensioner: true, kind: "state", disbursedBy: "Canara Bank, Mysuru" },

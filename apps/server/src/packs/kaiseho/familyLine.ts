@@ -97,7 +97,7 @@ async function simulateAnswer(bridgeId: string, legId: string): Promise<void> {
   if (!leg || leg.status !== "ringing") return;
   if (b.kind === "emergency" && leg.role !== "elder") {
     // Demo: the first family member "presses 1" a moment later.
-    if (!b.claimedBy && leg.role === "family") await onGather(bridgeId, legId, "1");
+    if (!b.claimedBy && leg.role === "family" && b.mode === "simulated") await onGather(bridgeId, legId, "1");
     else { await setLeg(b, legId, "answered"); await save(b); }
     return;
   }
@@ -216,14 +216,32 @@ export async function emergencyRingAll(elder: Elder, alert: Alert, summary: stri
   const members = ringable(elder, (await repo.listMembers(elder.familyId)).filter((m) => m.role === "primary" || m.role === "secondary" || m.role === "neighbour")
     .sort((a, b) => ["primary", "secondary", "neighbour"].indexOf(a.role) - ["primary", "secondary", "neighbour"].indexOf(b.role)));
   const legs = members.map((m) => legFor(memberWho(m), m.role === "neighbour" ? "neighbour" : "family"));
+  // Her hospital's emergency desk, with what they need to send help (never if it's her own number).
+  const hosp = elder.hospital && digits(elder.hospital.phone) !== digits(elder.phone) && !members.some((m) => digits(m.phone) === digits(elder.hospital!.phone)) ? elder.hospital : undefined;
+  const hospLeg = hosp ? legFor({ name: hosp.name, relation: "hospital", phone: hosp.phone }, "hospital") : undefined;
+  if (hospLeg) legs.push(hospLeg);
   const b = await newBridge(elder, "emergency", "system", summary, legs, { alertId: alert.alertId });
-  for (const leg of legs) {
-    const m = members.find((x) => x.memberId === leg.memberId)!;
-    const where = m.role === "neighbour" && elder.address ? ` She lives at ${elder.address}.` : "";
-    const prompt = await line(`Urgent call from KaiseHo for ${elder.preferredName}. ${summary}${where} Press 1 if you can go to her now. Press 2 to talk to her right now.`);
-    await dial(b, leg, gatherTwiml({ prompt, action: hook("gather", { b: b.bridgeId, l: leg.legId }) }));
+  // 1. Every briefing in parallel (voice clips take a moment), 2. every phone dialled at once,
+  // 3. merged into the latest state: a leg cancelled meanwhile (someone pressed 1) is hung up, not revived.
+  const meds = (await repo.listMedications(elder.elderId)).filter((m) => m.active).map((m) => `${m.name} ${m.dose}`).join(", ");
+  const kid = members.find((m) => m.role === "primary");
+  const twimls = await Promise.all(legs.map(async (leg) => {
+    const text = leg.role === "hospital"
+      ? `Emergency call from KaiseHo, an AI check-in service. Patient ${elder.name}, age ${elder.age ?? "unknown"}, at ${elder.address ?? elder.city}. ${summary} Conditions: ${elder.conditions.join(", ") || "none known"}. Medicines: ${meds || "none listed"}. Allergies: ${elder.allergies?.join(", ") || "none known"}. Blood group ${elder.bloodGroup ?? "unknown"}.${kid ? ` Her son ${kid.name} is being called now.` : ""} Press 1 to confirm you are responding.`
+      : `Urgent call from KaiseHo for ${elder.preferredName}. ${summary}${leg.role === "neighbour" && elder.address ? ` She lives at ${elder.address}.` : ""} Press 1 if you can go to her now. Press 2 to talk to her right now.`;
+    return gatherTwiml({ prompt: await line(text), action: hook("gather", { b: b.bridgeId, l: leg.legId }) });
+  }));
+  const results = await Promise.all(legs.map(async (leg, i) => ({ leg, r: await createCall({ to: await phoneOf(b, leg), twiml: twimls[i], statusCallback: hook("status", { b: b.bridgeId, l: leg.legId }), timeoutSec: 30 }) })));
+  const fresh = (await repo.getBridge(b.bridgeId)) ?? b;
+  for (const { leg, r } of results) {
+    const fl = fresh.legs.find((l) => l.legId === leg.legId);
+    if (!fl) continue;
+    if (fl.status !== "queued") { if (fl.status === "cancelled") await hangup(r.sid); continue; }
+    fl.callSid = r.sid; fl.status = r.status === "failed" ? "failed" : "ringing"; fl.updatedAt = nowIso();
+    if (r.status === "failed") fl.intro = r.error;
+    if (r.status === "simulated" && !process.env.VITEST) scheduleAt(`sim-${fl.legId}`, new Date(Date.now() + LINE.simDelayMs), () => simulateAnswer(fresh.bridgeId, fl.legId));
   }
-  return save(b, `🚨 Ringing ${legs.map((l) => l.who).join(", ")} at once`);
+  return save(fresh, `🚨 Ringing ${legs.map((l) => l.who).join(", ")} at once`);
 }
 
 // ---------------------------------------------------------------- Twilio events
@@ -281,6 +299,13 @@ export async function onGather(bridgeId: string, legId: string, digit: string): 
   const leg = b.legs.find((l) => l.legId === legId);
   const elder = await repo.getElder(b.elderId);
   if (!leg || !elder) return twimlSay("<Hangup/>");
+  if (leg.role === "hospital" && digit === "1") {
+    await setLeg(b, legId, "pressed1", { digit });
+    await save(b, `🏥 ${leg.who} confirmed they're responding`);
+    const { createAlert } = await import("./alerts");
+    await createAlert({ elder, severity: "urgent", type: "bridge", title: `${leg.who} is responding`, body: `The hospital's emergency desk confirmed on the phone that they're responding for ${elder.preferredName} (${elder.address ?? elder.city}).`, data: { bridgeId: b.bridgeId } });
+    return twimlSay(await line(`Thank you. Her family has been told the hospital is responding. The address again: ${elder.address ?? elder.city}. Goodbye.`));
+  }
   if (digit === "1") {
     if (b.claimedBy && b.claimedBy !== leg.who) {
       await setLeg(b, legId, "answered", { digit });
@@ -291,7 +316,8 @@ export async function onGather(bridgeId: string, legId: string, digit: string): 
     await setLeg(b, legId, "pressed1", { digit });
     if (b.alertId) await ackAlert(b.alertId, leg.who);
     // Everyone else can stop ringing: they get a Telegram note instead.
-    for (const other of b.legs) if (other.legId !== legId && (other.status === "ringing" || other.status === "queued" || other.status === "answered")) {
+    // Other family stop ringing; the hospital desk never does (a child on the way doesn't replace help).
+    for (const other of b.legs) if (other.legId !== legId && other.role !== "hospital" && (other.status === "ringing" || other.status === "queued" || other.status === "answered")) {
       await hangup(other.callSid);
       await setLeg(b, other.legId, "cancelled");
     }
@@ -342,7 +368,7 @@ const LEG_TEXT: Record<LegStatus, string> = {
   queued: "waiting", ringing: "ringing…", answered: "picked up", joined: "on the call", pressed1: "going to her 🏃", pressed2: "talking to her",
   declined: "declined", no_answer: "no answer", busy: "busy", failed: "couldn't connect", left: "hung up", completed: "done", cancelled: "stopped",
 };
-const ROLE_ICON: Record<BridgeLeg["role"], string> = { elder: "👵", family: "👤", neighbour: "🏘️", grandchild: "🧒" };
+const ROLE_ICON: Record<BridgeLeg["role"], string> = { elder: "👵", family: "👤", neighbour: "🏘️", grandchild: "🧒", hospital: "🏥" };
 
 export function bridgeCard(b: Bridge, elder: Elder): { html: string; buttons: InlineButton[][] } {
   const icon = { connect: "🤝", join_live: "📞", emergency: "🚨", parivaar: "👨‍👩‍👧", kahani: "📖" }[b.kind];
@@ -396,9 +422,26 @@ export async function claimFromTelegram(bridgeId: string, who: string): Promise<
   if (!b || b.claimedBy) return b;
   b.claimedBy = who;
   if (b.alertId) await ackAlert(b.alertId, who);
-  for (const l of b.legs) if (l.status === "ringing" || l.status === "queued") { await hangup(l.callSid); l.status = "cancelled"; }
+  for (const l of b.legs) if (l.role !== "hospital" && (l.status === "ringing" || l.status === "queued")) { await hangup(l.callSid); l.status = "cancelled"; }
   b.status = "live";
   return save(b, `🏃 ${who} (on Telegram) is going to her`);
+}
+
+/**
+ * Ravi pressed 1 on "a message from Amma" call: his call joins a conference and Amma is rung the
+ * moment he's in (same flow as "Connect me", but starting from a call he's already on).
+ */
+export async function relayConnect(elderId: string, memberId: string, callSid: string): Promise<string> {
+  const repo = getRepo();
+  const elder = await repo.getElder(elderId);
+  const m = elder ? (await repo.listMembers(elder.familyId)).find((x) => x.memberId === memberId) : undefined;
+  if (!elder || !m) return twimlSay("<Hangup/>");
+  const fam = { ...legFor(memberWho(m), "family"), callSid, status: "answered" as LegStatus };
+  const amma = legFor(elderWho(elder), "elder");
+  const b = await newBridge(elder, "connect", `relay:${m.memberId}`, `${m.name} pressed 1 after ${elder.preferredName}'s message`, [fam, amma]);
+  await save(b, `🤝 ${m.name} pressed 1: connecting to ${elder.preferredName}`);
+  await postBridgeCard(b);
+  return conferenceTwiml({ name: b.conference, intro: await line(`Connecting you to ${elder.preferredName} now.`), endOnExit: true, statusCallback: hook("conf", { b: b.bridgeId }) });
 }
 
 export async function lineSummary(elder: Elder) {

@@ -676,6 +676,8 @@ export async function onCallVoice(elder: Elder, call: import("@kaiseho/shared").
 
 export function startAutomationTicker(): void {
   every("automations", 60_000, async () => { await tickAutomations(); });
+  // Her messages for the family at the time she chose ("tell Ravi at 3:15"): checked every 20 s.
+  every("relays", 20_000, async () => { const { deliverDueRelays } = await import("./relays"); await deliverDueRelays(); });
 }
 
 // ---------------------------------------------------------------- "Try it" (every automation, labelled as a test)

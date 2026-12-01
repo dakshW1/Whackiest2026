@@ -84,14 +84,16 @@ describe("Emergency: every phone rings at once, first '1' wins", () => {
     await agent("raise_emergency", { kind: "chest_pain", details: "chest feels heavy since ten minutes" });
     expect(await until(async () => (await bridges()).some((b) => b.kind === "emergency"))).toBe(true);
     const b = (await bridges()).find((x) => x.kind === "emergency")!;
-    expect(b.legs.map((l) => l.who).sort()).toEqual(["Kamala aunty", "Priya", "Ravi"]);
+    expect(b.legs.filter((l) => l.role !== "hospital").map((l) => l.who).sort()).toEqual(["Kamala aunty", "Priya", "Ravi"]);
+    expect(b.legs.some((l) => l.role === "hospital")).toBe(true);
     expect(b.reason).toMatch(/chest pain/);
     const priya = b.legs.find((l) => l.who === "Priya")!;
     const twiml = await line.onGather(b.bridgeId, priya.legId, "1");
     expect(twiml).toMatch(/Everyone has been told you are going/);
     const after = (await repo.getBridge(b.bridgeId))!;
     expect(after.claimedBy).toBe("Priya");
-    expect(after.legs.filter((l) => l.who !== "Priya").every((l) => l.status === "cancelled")).toBe(true);
+    expect(after.legs.filter((l) => l.who !== "Priya" && l.role !== "hospital").every((l) => l.status === "cancelled")).toBe(true);
+    expect(after.legs.find((l) => l.role === "hospital")!.status).toBe("ringing"); // the hospital keeps ringing
     const alert = (await repo.listAlerts(DEMO.familyId)).find((a) => a.alertId === after.alertId)!;
     expect(alert).toMatchObject({ status: "acked", ackedBy: "Priya" });
     // Ravi presses 1 a second later: told Priya is already on the way.
@@ -259,7 +261,7 @@ describe("one demo phone for several roles", () => {
     const e = await elder();
     for (const m of await repo.listMembers(DEMO.familyId)) if (m.role === "neighbour" || m.role === "grandchild") await repo.putMember({ ...m, phone: e.phone });
     const b = await line.emergencyRingAll(e, await anAlert(), "Amma reported dizziness.");
-    expect(b.legs.map((l) => l.who).sort()).toEqual(["Priya", "Ravi"]);
+    expect(b.legs.filter((l) => l.role !== "hospital").map((l) => l.who).sort()).toEqual(["Priya", "Ravi"]);
     await expect(line.startGroupCall(e, "kahani", "family:mem_ravi")).rejects.toThrow(/own phone/);
     expect((await auto.neighbourCheck(e.elderId, undefined, true)).status).toBe("same_as_elder");
   });

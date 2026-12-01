@@ -701,3 +701,12 @@ api.post("/elders/:id/labs/:testId/done", async (c) => {
   await repo.putLabTest({ ...t, lastDone: localDate(elder.tz), nextBooked: undefined, errandId: undefined });
   return c.json({ ok: true });
 });
+
+// Hospital emergency desk: rung with her details (address, conditions, medicines, allergies) in an emergency.
+api.put("/elders/:id/hospital", async (c) => {
+  const elder = await elderOr404(c.req.param("id"));
+  const b = z.object({ name: z.string().min(3).max(60), phone: z.string().regex(/^\+?\d[\d\s-]{8,15}$/) }).parse(await c.req.json());
+  elder.hospital = { name: b.name, phone: b.phone.replace(/[\s-]/g, "") };
+  await repo.putElder(elder);
+  return c.json({ ok: true, hospital: { name: elder.hospital.name, phone: `${elder.hospital.phone.slice(0, 3)}••••${elder.hospital.phone.slice(-4)}` } });
+});

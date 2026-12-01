@@ -114,6 +114,8 @@ export interface Elder {
   gas?: { lastRefill?: string; intervalDays?: number };
   /** How KaiseHo sounds to her: "clear" = short and to the point, "warm" = chatty and affectionate. Her choice. */
   voiceStyle?: VoiceStyle;
+  /** Hospital emergency desk the family saved: rung with her details in an emergency. */
+  hospital?: { name: string; phone: string };
   /** Her doctor's written plan for fasting days (Ekadashi, Navratri...): only the family sets it, KaiseHo only repeats it. */
   fastingPlan?: { text: string; setBy: string; setAt: string };
   /** Expiring read-only link to her doctor brief, for the doctor (Automations: doctor_brief). */
@@ -248,6 +250,8 @@ export interface Call {
   agents?: string[];
   /** A family member joined this live call (Setu). */
   joinedBy?: string;
+  /** Requests she made that the agent didn't act on, created after the call by the safety net. */
+  caught?: string[];
 }
 
 export interface Turn {
@@ -445,6 +449,8 @@ export interface Errand {
   /** Household-list items this errand covers. */
   needIds?: string[];
   preferredWindow?: string;
+  /** She asked for the shop to be called at a time ("call him at 3:15"): not before this, once approved. */
+  callAfter?: string;
   payment: "cash_on_delivery" | "family_pays_vendor";
   requestedBy: string; // "elder" | "family:<memberId>" | "claude:<memberId>" | "system"
   /** A human member (or "standing:<vendorId>"); never the model. */
@@ -585,7 +591,7 @@ export interface BridgeLeg {
   legId: string;
   who: string;
   relation: string;
-  role: "elder" | "family" | "neighbour" | "grandchild";
+  role: "elder" | "family" | "neighbour" | "grandchild" | "hospital";
   memberId?: string;
   phoneMasked: string;
   callSid?: string;
@@ -737,6 +743,11 @@ export interface Message {
   kind?: "text" | "voice";
   audioKey?: string;
   relation?: string;
+  /** Messages she asks KaiseHo to pass on later ("tell Ravi at 3:15"): when, how, to whom. */
+  deliverAt?: string;
+  via?: "telegram" | "call" | "both";
+  toNames?: string[];
+  relayStatus?: string;
   delivered: boolean;
   deliveredAt?: string;
   createdAt: string;

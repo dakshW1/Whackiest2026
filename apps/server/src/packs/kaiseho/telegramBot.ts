@@ -175,6 +175,7 @@ export async function callCard(elder: Elder, call: Call): Promise<{ html: string
       sub: `${hm(elder.tz, call.startedAt ? new Date(call.startedAt) : new Date())}${mins ? ` · ${mins} min` : ""}${call.reason === "consent" ? " · welcome call" : call.reason === "inbound" ? " · she called KaiseHo" : ""}`,
       body: [esc(sentences(s.family_en, 3)), r.length ? `\n${rows(r)}` : ""],
       quote: ci?.highlight ? `“${ci.highlight}”` : undefined,
+      details: call.caught?.length ? `Set up from what she asked:\n${call.caught.join("\n")}` : undefined,
       note: flags.length ? `⚠️ Worth a look: ${flags.map((f) => f.evidence).join(" · ").slice(0, 200)}` : undefined,
     }),
     buttons: [

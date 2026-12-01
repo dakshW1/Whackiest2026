@@ -32,7 +32,7 @@ const LEG: Record<BridgeLeg["status"], { text: string; tone: string }> = {
   declined: { text: "declined", tone: "bg-danger" }, no_answer: { text: "no answer", tone: "bg-danger" }, busy: { text: "busy", tone: "bg-danger" }, failed: { text: "couldn't connect", tone: "bg-danger" },
   left: { text: "hung up", tone: "bg-ink/25" }, completed: { text: "done", tone: "bg-ink/25" }, cancelled: { text: "stopped", tone: "bg-ink/25" },
 };
-const ROLE_ICON: Record<BridgeLeg["role"], string> = { elder: "👵", family: "👤", neighbour: "🏘️", grandchild: "🧒" };
+const ROLE_ICON: Record<BridgeLeg["role"], string> = { elder: "👵", family: "👤", neighbour: "🏘️", grandchild: "🧒", hospital: "🏥" };
 
 function BridgeCard({ b, onDone }: { b: Bridge; onDone: () => void }) {
   const { bump } = useLive();

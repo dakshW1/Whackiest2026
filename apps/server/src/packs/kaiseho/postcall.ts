@@ -175,6 +175,11 @@ async function onTranscript(p: PostCallPayload): Promise<void> {
   call.summary = { family_en: insight.family_summary_en, family_native: insight.family_summary_native, highlights: insight.highlights, flags: insight.flags, mood: ciNow?.mood, source };
   await repo.putCall(call);
   emit("call.ended", elder.familyId, { callId: call.callId, status: "completed", durationSec: call.durationSec }, elder.elderId);
+  // Safety net: anything she asked for that no tool handled (electrician, "tell Ravi at 3:15") is set up now.
+  if (call.reason !== "quicktest") {
+    const caught = await (await import("./actionCatcher")).catchMissedRequests(elder, call, turns).catch((err) => { console.warn("[safety net]", (err as Error).message); return [] as string[]; });
+    if (caught.length) { call.caught = caught; await repo.putCall(call); }
+  }
   await (await import("./automations")).onCallVoice(elder, call).catch((err) => console.warn("[voice watch]", (err as Error).message));
   emit("summary.ready", elder.familyId, { callId: call.callId, summary: call.summary }, elder.elderId);
   // The daily Telegram card (summary + reply / call / list buttons), after alerts from the same call.
