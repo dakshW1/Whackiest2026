@@ -113,7 +113,11 @@ export default function HealthPage() {
 
       {/* ---------- medicines ---------- */}
       <div className="grid gap-5 lg:grid-cols-12">
-        <div className="space-y-5 lg:col-span-7"><MedicinesPanel elderId={elderId} /><AppointmentsCard elderId={elderId} name={n} /></div>
+        <div className="space-y-5 lg:col-span-7">
+          {/* MedicinesPanel is h-full; the wrapper keeps it from taking the whole column and pushing the appointments card into the next row. */}
+          <div><MedicinesPanel elderId={elderId} /></div>
+          <AppointmentsCard elderId={elderId} name={n} />
+        </div>
         <Card className="lg:col-span-5">
           <CardHeader icon={Pill} tone="forest" kicker="Doses per day · 14 days" title="Adherence" action={adherence !== null ? <Badge tone={adherence >= 90 ? "forest" : adherence >= 70 ? "warn" : "danger"}>{adherence}% taken</Badge> : undefined} />
           {trend ? <DoseChart data={trend} height={170} /> : <Skeleton className="h-[170px]" />}
