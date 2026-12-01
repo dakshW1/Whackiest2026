@@ -24,6 +24,7 @@ import { callRota, memberName } from "../rota";
 import { cardUrl, ensureCardToken } from "../card";
 import { askStory, storyBook } from "../stories";
 import { mindSummary } from "../mindgym";
+import { AUTOMATION_FAMILY_TOOLS } from "./automationTools";
 import { addVendor, cancelErrand, createErrand, errandsSummary, isOpenAt, itemsText, KIND_LABEL, vendorsFor } from "../errands";
 
 /**
@@ -452,4 +453,5 @@ export const FAMILY_TOOLS = {
       run: async (a, { elder }) => { elder.voiceStyle = a.style; await getRepo().putElder(elder); return { ok: true, style: a.style }; },
     },
   }),
+  ...AUTOMATION_FAMILY_TOOLS,
 };

@@ -1,5 +1,5 @@
 import type {
-  Alert, Audit, Call, CheckIn, Appointment, Consent, Digest, Elder, Family, FamilyCall, Medication, MedLog, Member, Memory, Message, Need, Nudge, Occasion, Vital, Reminder, Turn, Story, StoryAsk, GameResult, Vendor, Errand,
+  Alert, Audit, Call, CheckIn, Appointment, Consent, Digest, Elder, Family, FamilyCall, Medication, MedLog, Member, Memory, Message, Need, Nudge, Occasion, Vital, Reminder, Turn, Story, StoryAsk, GameResult, Vendor, Errand, Automation, DayAdvisory, Bill, FamilyPlan, FamilyBrief,
 } from "@kaiseho/shared";
 import { env } from "../env";
 import { DynamoRepo } from "./dynamoRepo";
@@ -84,6 +84,21 @@ export interface Repo {
   getErrand(elderId: string, errandId: string): Promise<Errand | undefined>;
   listErrands(elderId: string): Promise<Errand[]>;
   getErrandByConversation(conversationId: string): Promise<Errand | undefined>;
+  // automations (docs/n8n.md): switches, day advisories, bills, family plans, Sunday briefs
+  putAutomation(a: Automation): Promise<void>;
+  getAutomation(familyId: string, automationId: string): Promise<Automation | undefined>;
+  listAutomations(familyId: string): Promise<Automation[]>;
+  putAdvisory(a: DayAdvisory): Promise<void>;
+  getAdvisory(elderId: string, date: string): Promise<DayAdvisory | undefined>;
+  listAdvisories(elderId: string): Promise<DayAdvisory[]>;
+  putBill(b: Bill): Promise<void>;
+  getBill(elderId: string, billId: string): Promise<Bill | undefined>;
+  listBills(elderId: string): Promise<Bill[]>;
+  putPlan(p: FamilyPlan): Promise<void>;
+  listPlans(familyId: string): Promise<FamilyPlan[]>;
+  deletePlan(familyId: string, planId: string): Promise<void>;
+  putBrief(b: FamilyBrief): Promise<void>;
+  listBriefs(elderId: string): Promise<FamilyBrief[]>;
 
   // memories
   putMemory(m: Memory): Promise<void>;

@@ -21,6 +21,13 @@ import { STORY_BANK, askStory } from "./stories";
 import { todayView } from "./views";
 import { vitalsSummary } from "./vitals";
 import * as errands from "./errands";
+import * as auto from "./automations";
+import { ingestBill, readBillImage, readBillText, updateBill, billButtons } from "./bills";
+import { addPlan, parsePlan, upcomingPlans } from "./plans";
+import { buildFamilyBrief, latestBrief, sendFamilyBrief, takeDecision } from "./familyBrief";
+import { ensureFeedToken, feedUrls } from "./feeds";
+import { requestAppointment } from "./clinic";
+import { addNeeds } from "./needs";
 
 /**
  * KaiseHo on Telegram: the family's remote control. Clean cards, one-tap actions that
@@ -37,6 +44,10 @@ export const BOT_COMMANDS = [
   { command: "story", description: "Ask her for a story from her life" },
   { command: "stories", description: "Her latest stories" },
   { command: "errand", description: "KaiseHo phones her shops (gas, chemist…)" },
+  { command: "bill", description: "Forward a bill, pension or scam SMS / photo" },
+  { command: "plan", description: "e.g. /plan Ravi visiting Saturday 6pm" },
+  { command: "brief", description: "This week's family brief" },
+  { command: "auto", description: "Automations: heat watch, BP watch, calendar…" },
   { command: "away", description: "Pause calls (travelling / staying with you)" },
   { command: "digest", description: "This week's audio digest" },
   { command: "help", description: "Everything I can do" },
@@ -52,7 +63,7 @@ const dayName = (tz: string, d = new Date()) => new Intl.DateTimeFormat("en-IN",
 const sentences = (s: string, n: number) => s.split(/(?<=[.!?])\s+/).slice(0, n).join(" ");
 
 // What the user is typing next ("💬 What should KaiseHo tell her?"), per chat, 15 min.
-type Pending = { kind: "tell" | "story" | "confirm_tell" | "errand"; elderId: string; text?: string; vendorId?: string; at: number };
+type Pending = { kind: "tell" | "story" | "confirm_tell" | "errand" | "bill" | "plan"; elderId: string; text?: string; vendorId?: string; at: number };
 const pending = new Map<string, Pending>();
 const takePending = (chatId: string) => {
   const p = pending.get(chatId);
@@ -111,6 +122,10 @@ export async function todayCard(elder: Elder): Promise<{ html: string; buttons: 
   if (open.length) L.push(`🛒 <b>Her list</b>   ${esc(open.map((x) => x.item).join(", "))}`);
   const errs = (await repo.listErrands(elder.elderId)).filter((e) => errands.isActive(e) || e.status === "booked" || e.status === "needs_family").slice(0, 3);
   for (const e of errs) L.push(`🤖 <b>${esc(errands.KIND_LABEL[e.kind])}</b>   ${e.status === "booked" ? `booked${e.outcome?.etaSpoken ? `, ${esc(e.outcome.etaSpoken)}` : ""}` : e.status === "awaiting_approval" ? "waiting for your OK" : e.status === "needs_family" ? "needs you" : "KaiseHo is on it"}`);
+  const adv = await auto.todayAdvisory(elder);
+  if (adv) L.push(`${adv.kind === "heat" ? "🌡️" : adv.kind === "storm" ? "⛈️" : adv.kind === "rain" ? "🌧️" : "🧣"} <b>Today</b>   ${esc(adv.forFamily.replace(/^\S+\s/, ""))}`);
+  const plan = (await upcomingPlans(elder, 7))[0];
+  if (plan) L.push(`🗓️ <b>Coming up</b>   ${esc(plan.who)}: ${esc(plan.what)}, ${esc(plan.spoken)}`);
   if (w?.highlight) L.push("", `✨ <i>“${esc(w.highlight)}”</i>`);
   if (!w && !v.meds.some((m) => m.status !== "pending")) L.push(`<i>No check-in yet today. KaiseHo calls ${esc(n)} at ${esc(elder.callTimeLocal)}.</i>`);
   if (lastCall?.summary) {
@@ -226,6 +241,10 @@ function helpCard(ctx: Ctx): { html: string; buttons: InlineButton[][] } {
       `⏰ /remind tomorrow 9am eye drops`,
       `📖 /story: ask her for a story from her life`,
       `🤖 /errand: KaiseHo phones her shops (gas, chemist, kirana)`,
+      `🧾 /bill: forward a bill, pension or scam SMS (or a photo)`,
+      `🗓️ /plan Ravi visiting Saturday: she'll hear it in her call`,
+      `🗒️ /brief: this week's family brief`,
+      `⚙️ /auto: heat watch, BP watch, calendar, neighbour check…`,
       `🗓️ /away: pause calls while she travels`,
       `🎧 /digest: this week's audio digest`,
       "",
@@ -352,10 +371,70 @@ async function elderOfNeed(needId?: string): Promise<string | undefined> {
   return undefined;
 }
 
+// ---------------------------------------------------------------- automations, bills, plans
+
+const BILL_HINT = /(₹|\brs\.?\s?\d|\binr\b|\bdue (date|on|by)\b|\bbill (of|amount|generated)\b|\bpension\b.*\bcredit|\bcredited\b|\bkyc\b|\botp\b|\bdisconnect|\bdelivered\b|\bbescom\b|\bindane\b|\bconsumer no)/i;
+function looksLikeBill(text: string): boolean {
+  return text.length >= 25 && BILL_HINT.test(text);
+}
+
+async function replyBill(ctx: Ctx, reading: Awaited<ReturnType<typeof readBillText>>, shePays: boolean): Promise<void> {
+  try {
+    const r = await ingestBill(ctx.elder, reading, { source: "telegram", addedBy: `family:${ctx.me.memberId}`, byName: ctx.me.name, payer: shePays ? "elder" : "family" });
+    await send(ctx.chatId, `${esc(r.reply)}${r.duplicate ? "" : "\n<i>The card above has the buttons; everyone who needs to know has it.</i>"}`, r.duplicate ? billButtons(r.bill) : undefined);
+  } catch (err) { await send(ctx.chatId, `🧾 ${esc((err as Error).message)}`); }
+}
+
+async function startPlan(ctx: Ctx, text: string): Promise<void> {
+  const p = parsePlan(text, localDate(ctx.elder.tz), ctx.me, ctx.members);
+  if (!p) { await send(ctx.chatId, "🗓️ I couldn't find a day in that. Try <code>/plan Ravi visiting Saturday 6pm</code> or <code>/plan Priya video call 12 Dec</code>."); return; }
+  try {
+    const r = await addPlan(ctx.elder, p, `family:${ctx.me.memberId}`);
+    const day = (await upcomingPlans(ctx.elder, 200)).find((x) => x.planId === r.plan.planId)?.spoken ?? r.plan.date;
+    await send(ctx.chatId, `🗓️ <b>Saved:</b> ${esc(r.plan.who)}: ${esc(r.plan.what)}, ${esc(day)}.\n${esc(ctx.elder.preferredName)} will hear it in her next call, and KaiseHo can answer “when is ${esc(r.plan.who.split(" ")[0])} coming?”.`, [[{ text: "📅 Add to Google Calendar", url: r.calendarLink }]]);
+  } catch (err) { await send(ctx.chatId, `🗓️ ${esc((err as Error).message)}`); }
+}
+
+async function autoCard(ctx: Ctx): Promise<{ html: string; buttons: InlineButton[][] }> {
+  const list = await auto.listAutomations(ctx.elder.familyId);
+  const L = [`⚙️ <b>Automations for ${esc(ctx.elder.preferredName)}</b>`, "<i>Tap to switch on or off. Ones that reach outside the family record you as consenting.</i>", ""];
+  for (const a of list) L.push(auto.automationLine(a));
+  const buttons: InlineButton[][] = [];
+  for (let i = 0; i < list.length; i += 2) {
+    buttons.push(list.slice(i, i + 2).map((a) => ({ text: `${a.enabled ? "✅" : "⬜"} ${auto.AUTOMATIONS[a.automationId].title}`.slice(0, 32), callback_data: `au:${ctx.elder.elderId}:${a.automationId}` })));
+  }
+  buttons.push([{ text: "📅 Calendar & sheet links", callback_data: `cl:${ctx.elder.elderId}` }]);
+  return { html: L.join("\n"), buttons };
+}
+
+async function sendLinks(ctx: Ctx): Promise<void> {
+  const n = ctx.elder.preferredName;
+  const v = await auto.automationsView(ctx.elder);
+  const urls = feedUrls(await ensureFeedToken(ctx.elder.familyId));
+  const rows: InlineButton[][] = v.feeds.calendar ? [[{ text: "📅 Subscribe in Google Calendar", url: urls.googleSubscribe }]] : [];
+  await send(ctx.chatId, [
+    `📅 <b>${esc(n)} in your own apps</b>`,
+    v.feeds.calendar ? `Calendar: tap below once. Doctor visits, deliveries and family visits then appear by themselves.\nApple/Outlook: <code>${esc(urls.webcal)}</code>` : "Calendar: switch on <b>Family calendar</b> in /auto first.",
+    "",
+    v.feeds.sheet ? `Health sheet: in Google Sheets, paste into cell A1:\n<code>${esc(urls.sheetsFormula)}</code>` : "Health sheet: switch on <b>Health sheet</b> in /auto first.",
+  ].join("\n"), rows);
+}
+
+async function elderOfBill(billId?: string): Promise<string | undefined> {
+  if (!billId) return undefined;
+  for (const e of await getRepo().listEldersByFamily(DEMO.familyId)) if (await getRepo().getBill(e.elderId, billId)) return e.elderId;
+  return undefined;
+}
+async function elderOfBrief(briefId?: string): Promise<string | undefined> {
+  if (!briefId) return undefined;
+  for (const e of await getRepo().listEldersByFamily(DEMO.familyId)) if ((await getRepo().listBriefs(e.elderId)).some((b) => b.briefId === briefId)) return e.elderId;
+  return undefined;
+}
+
 // ---------------------------------------------------------------- update handler
 
 type TgUpdate = {
-  message?: { message_id: number; chat: { id: number }; text?: string; voice?: { file_id: string; duration?: number; mime_type?: string }; reply_to_message?: { text?: string }; from?: { first_name?: string } };
+  message?: { message_id: number; chat: { id: number }; text?: string; caption?: string; photo?: { file_id: string; width?: number }[]; document?: { file_id: string; mime_type?: string }; voice?: { file_id: string; duration?: number; mime_type?: string }; reply_to_message?: { text?: string }; from?: { first_name?: string } };
   callback_query?: { id: string; data?: string; message?: { message_id: number; chat: { id: number }; text?: string }; from?: { first_name?: string } };
 };
 
@@ -383,6 +462,17 @@ export async function handleUpdate(update: TgUpdate): Promise<void> {
   if (!ctx) { await send(chatId, "🔗 This chat isn't linked yet. Send <code>/start your-code</code> (from the dashboard's Family page)."); return; }
   const n = ctx.elder.preferredName;
 
+  const photoId = m.photo?.length ? m.photo[m.photo.length - 1].file_id : m.document?.mime_type?.startsWith("image/") ? m.document.file_id : undefined;
+  if (photoId) {
+    takePending(chatId);
+    await send(chatId, "🧾 Reading it…");
+    const img = await getTelegramFile(photoId);
+    const reading = img ? await readBillImage({ mediaType: "image/jpeg", base64: img.toString("base64") }, localDate(ctx.elder.tz)) : null;
+    if (!reading || reading.docType === "other") { await send(chatId, "🧾 I couldn't find a bill, pension credit or delivery note in that photo. Try a clearer photo, or paste the SMS text after /bill."); return; }
+    await replyBill(ctx, reading, /\b(she pays|amma pays|elder pays)\b/i.test(m.caption ?? ""));
+    return;
+  }
+
   if (m.voice) {
     const audio = await getTelegramFile(m.voice.file_id);
     const said = audio ? await llmTranscribe({ mimeType: m.voice.mime_type ?? "audio/ogg", base64: audio.toString("base64") }, `A family member's short voice note for ${n}`) : null;
@@ -401,6 +491,19 @@ export async function handleUpdate(update: TgUpdate): Promise<void> {
     if (p?.kind === "tell" || (!p && m.reply_to_message?.text?.startsWith("💬"))) {
       const msg = await queueMessage(ctx, text);
       await send(chatId, `✅ <b>Saved for ${esc(n)}.</b> KaiseHo will say it warmly in her next call (${esc(ctx.elder.callTimeLocal)}) and tell you when she's heard it.\n<i>“${esc(msg.text)}”</i>`);
+      return;
+    }
+    if (p?.kind === "bill") {
+      await replyBill(ctx, await readBillText(text, localDate(ctx.elder.tz)), false);
+      return;
+    }
+    if (p?.kind === "plan") {
+      await startPlan(ctx, text);
+      return;
+    }
+    if (!p && looksLikeBill(text)) {
+      pending.set(chatId, { kind: "confirm_tell", elderId: ctx.elder.elderId, text, at: Date.now() });
+      await send(chatId, `🧾 <b>This looks like a bill or a bank/utility message.</b> What should I do with it?\n\n<i>“${esc(text.slice(0, 200))}${text.length > 200 ? "…" : ""}”</i>`, [[{ text: "🧾 Read & track it", callback_data: `bt:${ctx.elder.elderId}` }, { text: `💬 Tell ${n}`, callback_data: "ty" }], [{ text: "✖ Nothing", callback_data: "tn" }]]);
       return;
     }
     if (p?.kind === "errand" && p.vendorId) {
@@ -452,6 +555,29 @@ export async function handleUpdate(update: TgUpdate): Promise<void> {
         [{ text: "▶️ Resume calls", callback_data: `aw:${ctx.elder.elderId}:0` }],
       ]); return;
     case "digest": await sendDigest(ctx); return;
+    case "bill": case "bills":
+      if (arg.length >= 10) { await replyBill(ctx, await readBillText(arg, localDate(ctx.elder.tz)), false); return; }
+      pending.set(chatId, { kind: "bill", elderId: ctx.elder.elderId, at: Date.now() });
+      await send(chatId, `🧾 <b>Forward or paste the message</b> (electricity, water, phone, gas, pension credit, a delivery note, or anything that looks like a scam). A photo of a paper bill works too.\n<i>I'll set the due-date reminder, log pensions, close deliveries and warn ${esc(n)} about scams.</i>`, undefined, "Paste the bill / SMS here");
+      return;
+    case "plan": case "plans": case "visit":
+      if (arg) { await startPlan(ctx, arg); return; }
+      {
+        const plans = await upcomingPlans(ctx.elder, 30);
+        pending.set(chatId, { kind: "plan", elderId: ctx.elder.elderId, at: Date.now() });
+        await send(chatId, `🗓️ <b>Coming up for ${esc(n)}</b>\n${plans.length ? plans.map((x) => `• ${esc(x.who)}: ${esc(x.what)}, ${esc(x.spoken)}${x.elderTold ? " ✓ told" : ""}`).join("\n") : "<i>Nothing planned yet.</i>"}\n\nType a new plan, e.g. <code>Ravi visiting Saturday 6pm</code> or <code>Priya video call Sunday evening</code>. ${esc(n)} hears it in her next call.`, undefined, "e.g. Ravi visiting Saturday 6pm");
+      }
+      return;
+    case "brief": {
+      await send(chatId, "🗒️ Putting this week's brief together…");
+      const cur = await latestBrief(ctx.elder);
+      const b = cur && Date.now() - Date.parse(cur.createdAt) < 6 * 3600_000 ? cur : await buildFamilyBrief(ctx.elder);
+      const sent = await sendFamilyBrief(ctx.elder, b);
+      if (!sent.length) { const fb = await import("./familyBrief"); await send(chatId, fb.briefHtml(b, n), fb.briefButtons(b)); }
+      return;
+    }
+    case "auto": case "automations": case "recipes": { const c = await autoCard(ctx); await send(chatId, c.html, c.buttons); return; }
+    case "calendar": case "sheet": await sendLinks(ctx); return;
     case "brain": case "mind": {
       const s = await mindSummary(ctx.elder);
       await send(chatId, `🧩 <b>${esc(n)}'s mind gym</b>\n${esc(s.headline)}\n${s.kinds.filter((k) => k.played).map((k) => `• ${esc(k.label)}: ${k.recentAvg ?? "–"}% lately${k.usualAvg !== null ? ` (usual ${k.usualAvg}%)` : ""}`).join("\n")}\n<i>${esc(s.note)}</i>`);
@@ -470,7 +596,8 @@ async function handleCallback(cb: NonNullable<TgUpdate["callback_query"]>): Prom
     // Alert-scoped actions carry the alert id; find its elder first.
     const alert = ["ack", "nh", "lv"].includes(action) && a1 ? await repo.getAlert(a1) : undefined;
     const ERRAND_ACTIONS = ["ea", "ex", "em", "ev", "es", "er", "ed", "et"];
-    const errandElder = ERRAND_ACTIONS.includes(action) ? await elderOfErrand(a1) : action === "ek" ? await elderOfNeed(a1) : undefined;
+    const errandElder = ERRAND_ACTIONS.includes(action) ? await elderOfErrand(a1) : action === "ek" ? await elderOfNeed(a1)
+      : ["bp", "be", "bx"].includes(action) ? await elderOfBill(a1) : action === "dt" ? await elderOfBrief(a1) : undefined;
     const ctx = await ctxFor(chatId, alert?.elderId ?? errandElder ?? (a1?.startsWith("eld_") ? a1 : undefined));
     if (!ctx) { await answerCallback(cb.id, "This chat isn't linked yet. Send /start your-code."); return; }
     const { elder, me } = ctx;
@@ -613,6 +740,61 @@ async function handleCallback(cb: NonNullable<TgUpdate["callback_query"]>): Prom
         await answerCallback(cb.id, "");
         return;
       }
+      case "bp": case "be": case "bx": {
+        const cur = await repo.getBill(elder.elderId, a1);
+        if (!cur) break;
+        const b = await updateBill(elder, a1, action === "bp" ? "paid" : action === "bx" ? "dismiss" : cur.payer === "elder" ? "family_pays" : "elder_pays", me.name);
+        const foot = action === "bp" ? `✅ <i>Paid · ${esc(me.name)}, ${now}</i>` : action === "bx" ? `✓ <i>Seen by ${esc(me.name)}</i>` : b.payer === "elder" ? `👵 <i>${esc(n)} pays it herself; she'll be reminded 2 days before</i>` : "👨‍👩‍👧 <i>The family pays it</i>";
+        await edit(chatId, msgId, `${pressedHtml}\n\n${foot}`, action === "be" ? billButtons(b) : []);
+        await answerCallback(cb.id, action === "bp" ? "Marked paid ✅" : "Done ✓");
+        return;
+      }
+      case "bt": {
+        const p = takePending(chatId);
+        if (!p?.text) { await answerCallback(cb.id, "That message expired. Send it again with /bill."); return; }
+        await edit(chatId, msgId, "🧾 <i>Reading it…</i>");
+        await replyBill(ctx, await readBillText(p.text, localDate(elder.tz)), false);
+        await answerCallback(cb.id, "");
+        return;
+      }
+      case "bk": {
+        const appt = await requestAppointment(elder, { preferred: "this week, morning", reason: "BP review: high readings this week", requestedBy: `family:${me.memberId}` });
+        await edit(chatId, msgId, `${pressedHtml}\n\n📞 <i>${esc(me.name)} asked KaiseHo to book ${esc(appt.doctor)} · ${now}. You'll get the time here.</i>`);
+        await answerCallback(cb.id, `Calling ${appt.clinicName} 📞`);
+        return;
+      }
+      case "ao": {
+        await addNeeds(elder, [{ item: "ORS sachets and glucose", category: "medicine", urgency: "soon" }], "family");
+        await edit(chatId, msgId, `${pressedHtml}\n\n🛒 <i>${esc(me.name)} added ORS &amp; glucose to her list</i>`, [[{ text: "🤖 Chemist: send ORS", callback_data: `ar:${elder.elderId}` }]]);
+        await answerCallback(cb.id, "Added to her list 🛒");
+        return;
+      }
+      case "ar": {
+        const chemist = (await errands.vendorsFor(elder)).find((v) => v.kind === "chemist");
+        if (!chemist) { await answerCallback(cb.id, "No chemist saved yet. Add one on the Errands page.", true); return; }
+        await startErrand(ctx, chemist.vendorId, { intent: "order", items: [{ name: "ORS sachets", qty: "10" }, { name: "Glucose powder", qty: "1" }] });
+        await edit(chatId, msgId, `${pressedHtml}\n\n🤖 <i>${esc(me.name)} asked KaiseHo to order ORS from ${esc(chemist.name)}</i>`);
+        await answerCallback(cb.id, "KaiseHo will call the chemist 🤖");
+        return;
+      }
+      case "ax": await edit(chatId, msgId, `${pressedHtml}\n\n✓ <i>Seen by ${esc(me.name)}</i>`); await answerCallback(cb.id, "👍"); return;
+      case "dt": {
+        await takeDecision(elder, a1, Number(a2 ?? 0), me.name);
+        await answerCallback(cb.id, "Thanks! Everyone can see you've got it 🙋");
+        return;
+      }
+      case "au": {
+        if (!a2 || !(a2 in auto.AUTOMATIONS)) break;
+        const id = a2 as keyof typeof auto.AUTOMATIONS;
+        const cur = await auto.getAutomation(elder.familyId, id);
+        await auto.setAutomation(elder.familyId, id, { enabled: !cur.enabled }, { actor: `family:${me.memberId}`, name: me.name });
+        const c = await autoCard(ctx);
+        await edit(chatId, msgId, c.html, c.buttons);
+        const def = auto.AUTOMATIONS[id];
+        await answerCallback(cb.id, !cur.enabled ? `${def.title} is on.${def.consentText ? ` ${def.consentText}` : ""}` : `${def.title} is off`, Boolean(!cur.enabled && def.consentText));
+        return;
+      }
+      case "cl": await sendLinks(ctx); await answerCallback(cb.id, ""); return;
       case "aw": {
         const html = await setAway(ctx, Number(a2 ?? 0));
         await edit(chatId, msgId, html);

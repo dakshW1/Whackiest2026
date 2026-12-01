@@ -64,6 +64,7 @@ export const log_medication: AgentTool<typeof logMedicationShape> = {
         elderId: elder.elderId, sk: `${date}#${medId}#${a.slot}`, date, medId, medName: med ? `${med.name} ${med.dose}` : a.med_name,
         slot: a.slot, status: a.status, callId: a.call_id, note: a.note ? redactPII(a.note) : undefined, loggedAt: nowIso(),
       });
+      await (await import("../automations")).onMedicationLogged(elder, med ? `${med.name} ${med.dose}` : a.med_name, a.status).catch(() => {});
       if (med && a.status === "taken" && typeof med.stockCount === "number") {
         med.stockCount = Math.max(0, med.stockCount - 1);
         await repo.putMedication(med);

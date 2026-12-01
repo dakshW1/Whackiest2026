@@ -17,7 +17,7 @@ export type Severity = z.infer<typeof Severity>;
 
 export const AlertType = z.enum([
   "scam", "emergency", "no_answer", "missed_meds", "low_mood", "refill", "pause", "message", "health_change", "appointment",
-  "pension", "occasion", "vital", "need", "story", "mind", "errand",
+  "pension", "occasion", "vital", "need", "story", "mind", "errand", "advisory", "bill", "plan", "automation",
 ]);
 export type AlertType = z.infer<typeof AlertType>;
 
@@ -51,6 +51,8 @@ export interface Family {
   name: string;
   createdAt: string;
   familyTokenHash?: string;
+  /** Secret for the family's calendar feed (.ics) and health sheet (.csv) links. Rotatable. */
+  feedToken?: string;
   settings: { quietHours?: { start: string; end: string }; digestDay: string; digestTime: string };
 }
 
@@ -105,6 +107,8 @@ export interface Elder {
   gas?: { lastRefill?: string; intervalDays?: number };
   /** How KaiseHo sounds to her: "clear" = short and to the point, "warm" = chatty and affectionate. Her choice. */
   voiceStyle?: VoiceStyle;
+  /** Expiring read-only link to her doctor brief, for the doctor (Automations: doctor_brief). */
+  doctorShare?: { token: string; expiresAt: string; appointmentId?: string };
   createdAt: string;
 }
 export type VoiceStyle = "clear" | "warm";
@@ -455,6 +459,109 @@ export interface Errand {
   updatedAt: string;
 }
 
+// ---------- Automations (docs/n8n.md): built in today, n8n plugs in later ----------
+export type AutomationId =
+  | "calendar_sync" | "doctor_brief" | "heat_watch" | "bills_pension"
+  | "bp_watch" | "sunday_brief" | "neighbour_sms" | "health_sheet";
+
+/** One family's switch for one automation ("recipe"). */
+export interface Automation {
+  familyId: string;
+  automationId: AutomationId;
+  enabled: boolean;
+  /** Settings the family can change (heat threshold, wait minutes, brief time...). */
+  params: Record<string, string | number | boolean>;
+  /** Who switched it on (needed when it shares with someone outside the family app). */
+  consentBy?: string;
+  consentAt?: string;
+  /** "builtin" runs in this server; "n8n" hands the side effects to the family's n8n workflows. */
+  engine: "builtin" | "n8n";
+  lastRun?: { at: string; ok: boolean; note: string; test?: boolean };
+  runs: number;
+  /** Idempotency marks: "heat:<elderId>" → date already checked, "doc:<apptId>" → sent, ... */
+  marks: Record<string, string>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Advice for today that goes into her call (heat, heavy rain, storm, cold). */
+export interface DayAdvisory {
+  elderId: string;
+  date: string; // local YYYY-MM-DD
+  kind: "heat" | "rain" | "storm" | "cold" | "air" | "other";
+  severity: "info" | "watch" | "warning";
+  /** What KaiseHo tells her, in plain words (the agent says it in her language). */
+  sayToHer: string;
+  /** One line for the family. */
+  forFamily: string;
+  facts: { tempMax?: number; feelsLike?: number; rainMm?: number; rainChance?: number; uv?: number; code?: number };
+  source: string; // "Open-Meteo forecast" | "n8n" | "family"
+  createdBy: string;
+  toldAt?: string;
+  createdAt: string;
+}
+
+export type BillDocType = "bill" | "pension" | "delivery" | "scam" | "other";
+export type BillCategory = "electricity" | "water" | "gas" | "phone" | "internet" | "tax" | "insurance" | "rent" | "pension" | "medicine" | "other";
+/** A bill, pension credit, delivery note or scam message the family forwarded (or she mentioned). */
+export interface Bill {
+  elderId: string;
+  familyId: string;
+  billId: string;
+  docType: BillDocType;
+  category: BillCategory;
+  provider: string; // "BESCOM", "Indane", "SBI pension"
+  amount?: number;
+  dueDate?: string; // YYYY-MM-DD
+  /** due → paid; pension: received; scam: flagged; delivery/other: info. */
+  status: "due" | "paid" | "received" | "flagged" | "info";
+  /** Who pays: the family (default) or she pays it herself (then her call reminds her). */
+  payer: "family" | "elder";
+  summary: string;
+  /** Masked reference (••4411); never a full account, card or Aadhaar number. */
+  refMasked?: string;
+  scamPattern?: string;
+  errandId?: string;
+  paidBy?: string;
+  paidAt?: string;
+  remindedOn?: string[];
+  elderTold?: boolean;
+  source: "telegram" | "dashboard" | "claude" | "voice" | "n8n";
+  addedBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Family plans she'd love to know about ("Ravi visiting Saturday"). */
+export interface FamilyPlan {
+  familyId: string;
+  planId: string;
+  elderIds: string[];
+  who: string; // "Ravi", "Priya and Aarav"
+  kind: "visit" | "call" | "trip" | "event" | "other";
+  what: string; // "coming home for the weekend"
+  date: string; // YYYY-MM-DD local
+  time?: string; // "18:00"
+  elderTold?: boolean;
+  createdBy: string;
+  createdAt: string;
+}
+
+/** The Sunday family meeting brief: how she was, what needs a decision, who does what. */
+export interface FamilyBrief {
+  elderId: string;
+  familyId: string;
+  briefId: string;
+  weekStart: string;
+  weekEnd: string;
+  headline: string;
+  sections: { title: string; lines: string[] }[];
+  decisions: { text: string; owner?: string }[];
+  source: "llm" | "rules";
+  sentVia: string[];
+  createdAt: string;
+}
+
 export interface Digest {
   familyId: string;
   elderId: string;
@@ -544,7 +651,8 @@ export type LiveEventType =
   | "alert.created" | "alert.notified" | "alert.acked"
   | "summary.ready" | "digest.ready" | "briefing.calling" | "demo.reset"
   | "nudge.created" | "family_call.logged" | "schedule.updated" | "message.queued" | "appointment.updated" | "need.updated" | "vital.logged"
-  | "story.saved" | "game.logged" | "errand.updated";
+  | "story.saved" | "game.logged" | "errand.updated"
+  | "automation.ran" | "advisory.set" | "bill.updated" | "plan.updated" | "brief.ready";
 
 export interface LiveEvent {
   id: number;

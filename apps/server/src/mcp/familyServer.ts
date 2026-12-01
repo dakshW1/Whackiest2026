@@ -8,7 +8,7 @@ import { FAMILY_TOOLS } from "../packs/kaiseho/tools/familyTools";
  * /mcp/family — the child's door (Claude or any MCP client). Same server, same control
  * layer as the voice agent: "one brain, two doors". Tools are scoped to the token's family.
  */
-export interface FamilyPrincipal { familyId: string; memberId: string; name: string }
+export interface FamilyPrincipal { familyId: string; memberId: string; name: string; /** Overrides family:<memberId> (n8n workflows act as n8n:<recipe>). */ actor?: string }
 
 function buildFamilyServer(who: FamilyPrincipal): McpServer {
   const server = new McpServer(
@@ -29,7 +29,7 @@ function buildFamilyServer(who: FamilyPrincipal): McpServer {
       async (args: any) => {
         const elderId = args.elder_id ?? (await getRepo().listEldersByFamily(who.familyId))[0]?.elderId;
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        return runTool(tool.spec as any, { ...args, elder_id: elderId }, { actor: `family:${who.memberId}`, familyId: who.familyId });
+        return runTool(tool.spec as any, { ...args, elder_id: elderId }, { actor: who.actor ?? `family:${who.memberId}`, familyId: who.familyId });
       },
     );
   }

@@ -14,6 +14,9 @@ import { pr } from "./pronouns";
 import { flagChanges } from "./health";
 import { occasionFamilyNudges } from "./occasions";
 import { markNeedsTold } from "./needs";
+import { markPlansTold } from "./plans";
+import { markBillsTold } from "./bills";
+import { markAdvisoryTold } from "./automations";
 import { sendCallCard } from "./telegramBot";
 import { attemptCallId, markErrandsTold, recordNoAnswer, resolveSilentCall } from "./errands";
 
@@ -177,6 +180,11 @@ async function onTranscript(p: PostCallPayload): Promise<void> {
   await flagChanges(elder);
   await markNeedsTold(elder, call.startedAt ?? nowIso()).catch(() => {});
   await markErrandsTold(elder, call.startedAt ?? nowIso()).catch(() => {});
+  if (call.reason !== "reminder" && call.reason !== "quicktest") {
+    await markPlansTold(elder).catch(() => {});
+    await markBillsTold(elder).catch(() => {});
+  }
+  await markAdvisoryTold(elder).catch(() => {});
   await occasionFamilyNudges(elder).catch((err) => console.warn("[occasions]", (err as Error).message));
 }
 

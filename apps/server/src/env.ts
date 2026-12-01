@@ -32,6 +32,21 @@ const EnvSchema = z.object({
   ERRAND_MCP_TOKEN: z.string().default("dev-errand-token"),
   /** Demo: a teammate's phone plays the gas agency. */
   DEMO_VENDOR_PHONE: z.string().optional(),
+  /** Twilio (SMS for the neighbour automation; calls go through ElevenLabs). */
+  TWILIO_ACCOUNT_SID: z.string().optional(),
+  TWILIO_AUTH_TOKEN: z.string().optional(),
+  TWILIO_PHONE_NUMBER: z.string().optional(),
+  /** Demo: a teammate's phone plays the neighbour (gets the "please knock once" SMS). */
+  DEMO_NEIGHBOUR_PHONE: z.string().optional(),
+
+  /** n8n (docs/n8n.md). All optional: automations run built in until these are set. */
+  N8N_WEBHOOK_URL: z.string().optional(),
+  N8N_SECRET: z.string().optional(),
+  N8N_FAMILY_TOKEN: z.string().optional(),
+  N8N_MCP_URL: z.string().optional(),
+  N8N_MCP_TOKEN: z.string().optional(),
+  N8N_API_URL: z.string().optional(),
+  N8N_API_KEY: z.string().optional(),
   /** Vision model for prescription photos (defaults to LLM_MODEL). */
   LLM_VISION_MODEL: z.string().optional(),
   ELEVENLABS_DIGEST_VOICE_ID: z.string().optional(),

@@ -16,6 +16,9 @@ import { getBlob } from "./engine/storage";
 import { handleClinicMcp } from "./mcp/clinicServer";
 import { handleErrandMcp } from "./mcp/errandServer";
 import { startErrandSweeper } from "./packs/kaiseho/errands";
+import { isOn, startAutomationTicker } from "./packs/kaiseho/automations";
+import { calendarItems, doctorBriefHtml, doctorShareOk, familyByFeedToken, healthCsv, renderIcs } from "./packs/kaiseho/feeds";
+import { doctorBrief } from "./packs/kaiseho/health";
 import { callElder, startDailyTicker } from "./packs/kaiseho/calls";
 import { kaisehoPostCall, startPurgeJob } from "./packs/kaiseho/postcall";
 import { DEMO, seedDemo } from "./packs/kaiseho/seed";
@@ -64,7 +67,33 @@ app.get("/health", async (c) =>
 app.all("/mcp/agent", agentAuth, (c) => handleAgentMcp(c.req.raw));
 app.all("/mcp/clinic", clinicAuth, (c) => handleClinicMcp(c.req.raw));
 app.all("/mcp/errand", errandAuth, (c) => handleErrandMcp(c.req.raw));
-app.all("/mcp/family", familyAuth, (c) => handleFamilyMcp(c.req.raw, { familyId: DEMO.familyId, memberId: "mem_ravi", name: "Ravi" }));
+app.all("/mcp/family", async (c, next) => {
+  // n8n's own scoped token (docs/n8n.md §6.3): acts as "n8n:<recipe>" with a read/log-only allow-list.
+  if (env.N8N_FAMILY_TOKEN && safeEq(bearer(c), env.N8N_FAMILY_TOKEN)) {
+    const recipe = (c.req.header("x-recipe") ?? "workflow").replace(/[^\w-]/g, "").slice(0, 30) || "workflow";
+    return handleFamilyMcp(c.req.raw, { familyId: DEMO.familyId, memberId: "n8n", name: "n8n", actor: `n8n:${recipe}` });
+  }
+  return familyAuth(c, next);
+}, (c) => handleFamilyMcp(c.req.raw, { familyId: DEMO.familyId, memberId: "mem_ravi", name: "Ravi" }));
+
+// ---------- family feeds: calendar (.ics), health sheet (.csv), doctor's brief (expiring link) ----------
+app.get("/feeds/:token/calendar.ics", async (c) => {
+  const fam = await familyByFeedToken(c.req.param("token"));
+  if (!fam || !(await isOn(fam.familyId, "calendar_sync"))) return c.text("Not found", 404);
+  const elders = await repo.listEldersByFamily(fam.familyId);
+  const body = renderIcs(`${elders.map((e) => e.preferredName).join(" & ") || "Family"} · KaiseHo`, await calendarItems(fam.familyId));
+  return c.body(body, 200, { "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "no-cache", "Content-Disposition": "inline; filename=kaiseho.ics" });
+});
+app.get("/feeds/:token/health.csv", async (c) => {
+  const fam = await familyByFeedToken(c.req.param("token"));
+  if (!fam || !(await isOn(fam.familyId, "health_sheet"))) return c.text("Not found", 404);
+  return c.body(await healthCsv(fam.familyId), 200, { "Content-Type": "text/csv; charset=utf-8", "Cache-Control": "no-cache" });
+});
+app.get("/share/doctor/:elderId", async (c) => {
+  const elder = await repo.getElder(c.req.param("elderId"));
+  if (!doctorShareOk(elder, c.req.query("k"))) return c.html("<!doctype html><meta name=viewport content='width=device-width'><p style='font:16px system-ui;padding:24px'>This link has expired. Ask the family for a new one.</p>", 404);
+  return c.html(doctorBriefHtml(await doctorBrief(elder, 30)), 200, { "X-Robots-Tag": "noindex", "Cache-Control": "no-store" });
+});
 
 // ---------- webhooks ----------
 app.post("/webhooks/elevenlabs", async (c) => {
@@ -147,6 +176,7 @@ await initJobs();
 startDailyTicker();
 startDigestTicker();
 startErrandSweeper();
+startAutomationTicker();
 serve({ fetch: app.fetch, port: env.PORT }, (info) => {
   console.log(`Ek Call server (KaiseHo pack) on http://localhost:${info.port}`);
   console.log(`  MCP doors: ${env.PUBLIC_BASE_URL}/mcp/agent (voice agent) · ${env.PUBLIC_BASE_URL}/mcp/family (Claude)`);

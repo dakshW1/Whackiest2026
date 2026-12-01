@@ -1,4 +1,4 @@
-import type { CheckIn, Elder, Errand, Medication, Vendor, Vital } from "@kaiseho/shared";
+import type { Automation, AutomationId, Bill, CheckIn, Elder, Errand, Medication, Vendor, Vital } from "@kaiseho/shared";
 import { classify, DEFAULT_TARGETS, UNIT } from "./vitals";
 import { addDays, localDate, nowIso } from "../../engine/ids";
 import { getRepo } from "../../repo";
@@ -24,7 +24,7 @@ export async function seedDemo(opts: { resetEvents?: boolean; inLaws?: boolean }
   await repo.putFamily({ familyId: DEMO.familyId, name: "Lakshmi Amma's family", createdAt, settings: { digestDay: "sun", digestTime: "20:00" } });
   await repo.putMember({ familyId: DEMO.familyId, memberId: "mem_ravi", name: "Ravi", relation: "son", role: "primary", alertLevels: ["info", "watch", "urgent", "emergency"], language: "en", phone: "+910000000001" });
   await repo.putMember({ familyId: DEMO.familyId, memberId: "mem_priya", name: "Priya", relation: "daughter", role: "secondary", alertLevels: ["urgent", "emergency"], language: "en", phone: "+910000000002" });
-  await repo.putMember({ familyId: DEMO.familyId, memberId: "mem_kamala", name: "Kamala aunty", relation: "neighbour", role: "neighbour", alertLevels: ["emergency"], language: "kn", phone: "+910000000003" });
+  await repo.putMember({ familyId: DEMO.familyId, memberId: "mem_kamala", name: "Kamala aunty", relation: "neighbour", role: "neighbour", alertLevels: ["emergency"], language: "kn", phone: process.env.DEMO_NEIGHBOUR_PHONE || "+910000000003" });
 
   const elder: Elder = {
     elderId: DEMO.elderId, familyId: DEMO.familyId, name: "Lakshmi", preferredName: "Amma", gender: "female", age: 68,
@@ -101,9 +101,10 @@ export async function seedDemo(opts: { resetEvents?: boolean; inLaws?: boolean }
   await repo.putNeed({ elderId: elder.elderId, familyId: DEMO.familyId, needId: "need_metformin", item: "Metformin strip", category: "medicine", urgency: "soon", status: "claimed", claimedBy: "Priya", createdAt: `${addDays(today, -1)}T03:32:00Z`, updatedAt: `${addDays(today, -1)}T08:10:00Z`, source: "voice" });
 
   // Errands: her regular shops (KaiseHo can only ever call these) + a little history for the fair-price watch.
+  // DEMO_VENDOR_PHONE (a teammate's verified phone) stands in for every shop in a live demo.
   const shop = (vendorId: string, name: string, kind: Vendor["kind"], phone: string, extra: Partial<Vendor> = {}) =>
-    repo.putVendor({ familyId: DEMO.familyId, vendorId, elderIds: [elder.elderId], name, kind, phone, language: "kn", addedBy: "family:mem_ravi", createdAt, updatedAt: createdAt, ...extra });
-  await shop("vnd_gas", "Chamundi Gas Agency (Indane)", "gas", process.env.DEMO_VENDOR_PHONE || "+910000000011", { hours: { open: "09:30", close: "19:00", closedDays: [0] }, customerRef: "IND-2231-4411", notes: "Ask for Ramesh at the counter", language: process.env.DEMO_VENDOR_LANGUAGE === "hi" ? "hi" : "kn" });
+    repo.putVendor({ familyId: DEMO.familyId, vendorId, elderIds: [elder.elderId], name, kind, phone: process.env.DEMO_VENDOR_PHONE || phone, language: process.env.DEMO_VENDOR_LANGUAGE === "hi" ? "hi" : "kn", addedBy: "family:mem_ravi", createdAt, updatedAt: createdAt, ...extra });
+  await shop("vnd_gas", "Chamundi Gas Agency (Indane)", "gas", "+910000000011", { hours: { open: "09:30", close: "19:00", closedDays: [0] }, customerRef: "IND-2231-4411", notes: "Ask for Ramesh at the counter" });
   await shop("vnd_chemist", "Shree Medicals", "chemist", "+910000000012", { hours: { open: "08:30", close: "22:00", closedDays: [] }, standing: { autoApprove: true, maxPerMonth: 2 } });
   await shop("vnd_kirana", "Annapoorna Stores", "grocery", "+910000000013", { hours: { open: "07:30", close: "21:00", closedDays: [] } });
   await shop("vnd_electric", "Raju Electricals", "repair", "+910000000014", { hours: { open: "10:00", close: "19:00", closedDays: [0] } });
@@ -147,6 +148,45 @@ export async function seedDemo(opts: { resetEvents?: boolean; inLaws?: boolean }
   }
 
   await repo.putMessage({ elderId: elder.elderId, messageId: "msg_ravi_sunday", direction: "to_elder", fromName: "Ravi", text: "I'll visit on Sunday", delivered: false, createdAt });
+
+  // Automations (docs/n8n.md): all eight on for the demo, built in, with a believable last run each.
+  const { ensureFeedToken } = await import("./feeds");
+  await ensureFeedToken(DEMO.familyId);
+  const autoOn = (id: AutomationId, by: string | undefined, note: string, agoMin: number, params: Automation["params"] = {}) => repo.putAutomation({
+    familyId: DEMO.familyId, automationId: id, enabled: true, params, engine: "builtin", consentBy: by, consentAt: by ? `${addDays(today, -9)}T10:00:00Z` : undefined,
+    lastRun: { at: new Date(Date.now() - agoMin * 60_000).toISOString(), ok: true, note }, runs: 3 + (agoMin % 7), marks: {}, createdAt: `${addDays(today, -9)}T10:00:00Z`, updatedAt: createdAt,
+  });
+  await autoOn("heat_watch", undefined, "Checked Mysuru: 29°C, nothing to tell her", 180, { checkAt: "06:00", heatC: 38 });
+  await autoOn("bp_watch", undefined, "BP fine this week; no card needed", 1440, { count: 3, days: 3 });
+  await autoOn("doctor_brief", "Ravi", "Brief sent for Dr. Rao; doctor link ready", 60 * 24 * 12, { sendAt: "18:00" });
+  await autoOn("calendar_sync", undefined, "Added \"Gas cylinder from Chamundi Gas Agency\" to the family calendar", 60 * 24 * 41);
+  await autoOn("bills_pension", undefined, "Bill read: BESCOM ₹840", 60 * 26, { remindDaysBefore: 2 });
+  await autoOn("sunday_brief", undefined, "Brief sent to Ravi, Priya: 3 things to decide", 60 * 24 * 2, { day: 0, time: "18:00" });
+  await autoOn("neighbour_sms", "Ravi", "Not needed: Ravi was on it", 60 * 24 * 6, { waitMin: 30 });
+  await autoOn("health_sheet", "Priya", "Row added: BP 138/86", 60 * 20);
+
+  // Bills: one due (family pays), one she pays herself at the counter, last month's pension, a scam caught.
+  const bill = (b: Partial<Bill> & Pick<Bill, "billId" | "docType" | "category" | "provider" | "status" | "summary">, daysAgo: number): Promise<void> => repo.putBill({
+    elderId: elder.elderId, familyId: DEMO.familyId, payer: "family", remindedOn: [], source: "telegram", addedBy: "family:mem_ravi",
+    createdAt: `${addDays(today, -daysAgo)}T05:30:00Z`, updatedAt: `${addDays(today, -daysAgo)}T05:30:00Z`, ...b,
+  });
+  await bill({ billId: "bill_seed_bescom", docType: "bill", category: "electricity", provider: "BESCOM", amount: 840, dueDate: addDays(today, 4), status: "due", refMasked: "••4411", summary: `BESCOM bill of ₹840, due ${addDays(today, 4)}.` }, 1);
+  await bill({ billId: "bill_seed_water", docType: "bill", category: "water", provider: "Mysuru City Corporation (water)", amount: 180, dueDate: addDays(today, 9), status: "due", payer: "elder", summary: "Water bill of ₹180. She pays it at the ward office herself." }, 3);
+  await bill({ billId: "bill_seed_pension", docType: "pension", category: "pension", provider: "SBI pension", amount: 31400, status: "received", summary: "Pension of ₹31,400 credited." }, Number(today.slice(8, 10)) - 1);
+  await bill({ billId: "bill_seed_jio", docType: "bill", category: "phone", provider: "Jio", amount: 299, dueDate: addDays(today, -6), status: "paid", paidBy: "Priya", paidAt: `${addDays(today, -7)}T09:00:00Z`, summary: "Jio recharge ₹299." }, 10);
+  await bill({ billId: "bill_seed_scam", docType: "scam", category: "electricity", provider: "Unknown sender", status: "flagged", scamPattern: "electricity_cut", source: "telegram",
+    summary: "Looks like a scam: says her power will be cut tonight unless she calls an 'officer' and pays by link." }, 3);
+
+  // Family plans she'd love to know about (she hears each one once, warmly).
+  const dow = new Date(`${today}T00:00:00Z`).getUTCDay();
+  const sunday = addDays(today, ((7 - dow) % 7) || 7);
+  await repo.putPlan({ familyId: DEMO.familyId, planId: "plan_ravi_visit", elderIds: [elder.elderId], who: "Ravi", kind: "visit", what: "coming home for the day, with lunch", date: sunday, time: "11:00", createdBy: "family:mem_ravi", createdAt });
+  await repo.putPlan({ familyId: DEMO.familyId, planId: "plan_aarav_call", elderIds: [elder.elderId], who: "Priya and Aarav", kind: "call", what: "video call for Aarav's birthday", date: addDays(today, 2), time: "19:00", createdBy: "family:mem_priya", createdAt });
+
+  // Last Sunday's family brief (rules only at seed time; no AI call, no Telegram).
+  const { buildFamilyBrief } = await import("./familyBrief");
+  const brief = await buildFamilyBrief(elder, { useLlm: false });
+  await repo.putBrief({ ...brief, decisions: brief.decisions.map((d, i) => (i === 0 ? { ...d, owner: "Priya" } : d)), sentVia: ["dashboard", "telegram:Ravi", "telegram:Priya"] });
 
   if (opts.inLaws) await seedInLaw(today, createdAt);
   emit("demo.reset", DEMO.familyId, { seeded: true, days: 14, inLaws: Boolean(opts.inLaws) }, elder.elderId);

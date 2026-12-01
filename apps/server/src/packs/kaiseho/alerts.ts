@@ -16,6 +16,7 @@ const SEVERITY_ICON: Record<Severity, string> = { info: "🔔", watch: "👀", u
 const TYPE_ICON: Partial<Record<AlertType, string>> = {
   scam: "🛡️", no_answer: "📵", missed_meds: "💊", low_mood: "💛", refill: "💊", pause: "🗓️", message: "💌", health_change: "🩺",
   appointment: "📅", pension: "🏦", occasion: "🎉", vital: "🩸", need: "🛒", story: "📖", mind: "🧩", errand: "🤖",
+  advisory: "🌡️", bill: "🧾", plan: "🗓️", automation: "⚙️",
 };
 
 function recipients(members: Member[], severity: Severity, type: AlertType, to?: string[]): Member[] {
@@ -23,7 +24,9 @@ function recipients(members: Member[], severity: Severity, type: AlertType, to?:
   // A message from the elder is delivered to whoever she addressed, whatever its severity.
   if (type === "message") return members.filter((m) => m.role !== "neighbour" && (!to || to.includes(m.name)));
   // Practical news (bookings, pension, occasions) goes to the primary contact, whatever its severity.
-  if (type === "appointment" || type === "pension" || type === "occasion") return members.filter((m) => m.role === "primary");
+  if (type === "appointment" || type === "pension" || type === "occasion" || type === "bill") return members.filter((m) => m.role === "primary");
+  // Automations and today's weather advice: every child (they decide who acts).
+  if (type === "advisory" || type === "automation" || type === "plan") return members.filter((m) => m.role === "primary" || m.role === "secondary");
   // Household needs: every child, so whoever is free can claim it.
   if (type === "need" || type === "story" || type === "errand") return members.filter((m) => m.role === "primary" || m.role === "secondary");
   if (type === "mind") return members.filter((m) => m.role === "primary");

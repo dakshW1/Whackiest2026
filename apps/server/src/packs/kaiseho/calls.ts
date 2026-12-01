@@ -41,13 +41,14 @@ export async function onNoAnswer(elder: Elder, call: Call): Promise<void> {
   const lastOk = calls.find((c) => c.status === "completed" && c.summary);
   const times = calls.filter((c) => c.status === "no_answer" && c.startedAt && c.startedAt.slice(0, 10) === nowIso().slice(0, 10))
     .map((c) => new Date(c.startedAt!).toLocaleTimeString("en-IN", { timeZone: elder.tz, hour: "numeric", minute: "2-digit" }));
-  await createAlert({
+  const missed = await createAlert({
     elder, severity: "urgent", type: "no_answer",
     title: `${elder.preferredName} didn't pick up twice`,
     body: `${elder.preferredName} didn't answer KaiseHo's call twice today (${times.join(", ") || "this morning"}). Last call: ${lastOk?.summary?.family_en.split(". ")[0] ?? "no recent summary"}.`,
     data: { callId: call.callId },
     telegramLines: ["👉 Could you give her a call, or ask Kamala aunty to check in?"],
   });
+  await (await import("./automations")).onCallsMissed(elder, missed.alertId).catch((err) => console.warn("[automations] missed", (err as Error).message));
 }
 
 /** Daily check-in ticker: places today's call at the elder's chosen local time (when enabled). */

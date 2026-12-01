@@ -71,6 +71,7 @@ export async function logVital(elder: Elder, input: { kind: VitalKind; value: nu
       });
     }
   }
+  await (await import("./automations")).onVitalLogged(elder, v).catch((err) => console.warn("[automations] vital", (err as Error).message));
   const say = status === "normal" ? "Acknowledge warmly; that's within her usual range."
     : status === "very_high" || status === "very_low"
       ? "Stay calm. Ask how she feels right now. If she is dizzy, confused, breathless, has chest pain or feels faint, call raise_emergency. Otherwise say her family is being told and she should call her doctor today. Never suggest medicines or doses."

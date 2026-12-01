@@ -40,6 +40,14 @@ import { askStory, storyBook } from "../packs/kaiseho/stories";
 import { mindSummary } from "../packs/kaiseho/mindgym";
 import { putBlob } from "../engine/storage";
 import * as errands from "../packs/kaiseho/errands";
+import * as auto from "../packs/kaiseho/automations";
+import { billsSummary, ingestBill, readBillImage, readBillText, updateBill } from "../packs/kaiseho/bills";
+import { addPlan, parsePlanDate, removePlan, upcomingPlans } from "../packs/kaiseho/plans";
+import { latestBrief, takeDecision } from "../packs/kaiseho/familyBrief";
+import { ensureFeedToken, feedUrls } from "../packs/kaiseho/feeds";
+import { smsReady } from "../engine/sms";
+import { bridgeReady } from "../engine/bridge";
+import type { AutomationId } from "@kaiseho/shared";
 
 /** Dashboard REST API (plan.md Section 12.1). Family-scoped; every output via filterForFamily. */
 export const api = new Hono();
@@ -60,6 +68,7 @@ api.onError((err, c) => {
 api.get("/health/integrations", (c) => c.json({
   elevenlabs: elevenLabsReady(), briefing: elevenLabsReady(env.ELEVENLABS_BRIEFING_AGENT_ID), errands: elevenLabsReady(env.ELEVENLABS_ERRAND_AGENT_ID), telegram: telegramEnabled(),
   llm: llmEnabled() ? env.LLM_PROVIDER : "rules", dataStore: env.DATA_STORE, region: "ap-south-1 (planned)", demoMode: env.DEMO_MODE,
+  sms: smsReady(), n8n: { events: bridgeReady(), door: Boolean(env.N8N_FAMILY_TOKEN), tools: Boolean(env.N8N_MCP_URL) },
 }));
 
 api.get("/family/overview", async (c) => {
@@ -538,3 +547,55 @@ demo.post("/digest", async (c) => c.json({ ok: true, digest: await buildDigest(a
 demo.post("/nudge", async (c) => c.json({ ok: true, nudge: await computeNudge(await elderOr404(DEMO.elderId)) }));
 demo.post("/purge-transcripts", async (c) => c.json({ ok: true, purged: await purgeTranscripts() }));
 api.route("/demo", demo);
+
+// ---------- Automations (docs/n8n.md): built in now, n8n later ----------
+const AUTO_IDS = auto.AUTOMATION_ORDER as [AutomationId, ...AutomationId[]];
+
+api.get("/elders/:id/automations", async (c) => {
+  const elder = await elderOr404(c.req.param("id"));
+  const [view, bills, plans, brief] = await Promise.all([auto.automationsView(elder), billsSummary(elder), upcomingPlans(elder, 60), latestBrief(elder)]);
+  return c.json({ ...view, bills, plans, brief: brief ?? null });
+});
+api.patch("/elders/:id/automations/:aid", async (c) => {
+  const elder = await elderOr404(c.req.param("id"));
+  const aid = z.enum(AUTO_IDS).parse(c.req.param("aid"));
+  const b = z.object({ enabled: z.boolean().optional(), params: z.record(z.string(), z.unknown()).optional(), engine: z.enum(["builtin", "n8n"]).optional() }).parse(await c.req.json());
+  const a = await auto.setAutomation(elder.familyId, aid, b, { actor: ACTOR, name: "Ravi" });
+  return c.json({ ok: true, automation: a });
+});
+api.post("/elders/:id/automations/:aid/test", async (c) => {
+  const elder = await elderOr404(c.req.param("id"));
+  const aid = z.enum(AUTO_IDS).parse(c.req.param("aid"));
+  return c.json(await auto.runTest(elder, aid, ACTOR));
+});
+api.delete("/elders/:id/advisory", async (c) => { await auto.clearAdvisory(await elderOr404(c.req.param("id"))); return c.json({ ok: true }); });
+
+api.post("/elders/:id/bills", async (c) => {
+  const elder = await elderOr404(c.req.param("id"));
+  const b = z.object({ text: z.string().min(10).max(1500).optional(), image: z.string().min(100).optional(), mediaType: z.string().optional(), shePays: z.boolean().optional() }).parse(await c.req.json());
+  const today = localDate(elder.tz);
+  const reading = b.image ? await readBillImage(parseImage(b.image, b.mediaType), today) : b.text ? await readBillText(b.text, today) : null;
+  if (!reading) return c.json({ ok: false, error: b.image ? "Couldn't read that photo. Try a clearer one, or paste the SMS text." : "Paste the message text." }, 400);
+  const r = await ingestBill(elder, reading, { source: "dashboard", addedBy: ACTOR, byName: "Ravi", payer: b.shePays ? "elder" : "family" });
+  return c.json({ ok: true, ...r });
+});
+api.patch("/elders/:id/bills/:bid", async (c) => {
+  const elder = await elderOr404(c.req.param("id"));
+  const b = z.object({ action: z.enum(["paid", "elder_pays", "family_pays", "dismiss"]) }).parse(await c.req.json());
+  return c.json({ ok: true, bill: await updateBill(elder, c.req.param("bid"), b.action, "Ravi") });
+});
+
+api.post("/elders/:id/plans", async (c) => {
+  const elder = await elderOr404(c.req.param("id"));
+  const b = z.object({ who: z.string().min(2).max(40), what: z.string().min(3).max(80), date: z.string(), time: z.string().regex(/^\d{2}:\d{2}$/).optional() }).parse(await c.req.json());
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(b.date) ? b.date : parsePlanDate(b.date, localDate(elder.tz));
+  if (!date) return c.json({ error: "Couldn't understand the date" }, 400);
+  return c.json({ ok: true, ...(await addPlan(elder, { ...b, date }, ACTOR)) });
+});
+api.delete("/elders/:id/plans/:pid", async (c) => { await removePlan(await elderOr404(c.req.param("id")), c.req.param("pid")); return c.json({ ok: true }); });
+
+api.post("/elders/:id/brief/:bid/take/:n", async (c) => {
+  const elder = await elderOr404(c.req.param("id"));
+  return c.json({ ok: true, brief: await takeDecision(elder, c.req.param("bid"), Number(c.req.param("n")), "Ravi") });
+});
+api.post("/family/feeds/rotate", async (c) => c.json({ ok: true, ...feedUrls(await ensureFeedToken(DEMO.familyId, true)) }));

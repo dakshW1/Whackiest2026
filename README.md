@@ -74,6 +74,16 @@ Without a `.env`, the dev tokens are `dev-agent-token`, `dev-family-token` and `
   - **Live errand cards** that show every step and what was shared with the shop.
   - **Her shops**, with opening hours and an auto-OK for routine refills.
   - **A fair-price history** of past orders.
+- **Automations** (apne aap): eight switches the family turns on, each showing exactly what it shares, each with a safe "Try it":
+  - **Heat and storm watch:** a 6 AM forecast check; on a 41°C day she's told in her call to stay in from 12 to 4, and the family gets a one-tap ORS order.
+  - **BP watch:** high 3 times in 3 days → one calm card with "📞 Book Dr. Rao" (nothing is booked without a tap).
+  - **Doctor brief before visits:** at 6 PM the evening before, a private expiring link to forward to the doctor on WhatsApp; she's reminded to keep her strips ready.
+  - **Family calendar:** doctor visits, deliveries and family visits in Google/Apple Calendar (subscribe once, no OAuth), plus "Add to Google Calendar" on every booking card.
+  - **Bills and pension:** forward a bill SMS or photo; due-date reminders with ✅ Paid, pension credits logged, delivery messages close errands, fake KYC/power-cut messages flagged and she's warned.
+  - **Sunday family brief:** how she was, what's coming, and the decisions that need an owner, each with "I'll take it".
+  - **Neighbour check:** missed 2 calls and nobody said "I'm on it" in 30 min → the neighbour gets an SMS to knock once.
+  - **Health sheet:** a Google Sheet that fills itself via `=IMPORTDATA(...)`.
+  - **Who's coming:** family plans she hears once, so KaiseHo can answer "Ravi kab aayega?".
 - **Alerts & safety, Privacy & trust, Audit log, Connect Claude.**
 - **Live Ops** (`/live`): a projector view. Shows the live conversation interleaved with MCP tool calls colour-coded by risk tier, alert fan-out, and demo controls.
 
@@ -94,11 +104,13 @@ Rules enforced in the server:
 
 Spec: [`docs/errands.md`](docs/errands.md).
 
-**Telegram bot:** a clean card after every call. One-tap buttons update every sibling's copy ("✅ Ravi is on it"). Commands: `/today`, `/tell`, `/needs`, `/meds`, `/call`, `/remind tomorrow 9am eye drops`, `/story`, `/stories`, `/errand`, `/away`, `/digest`. Plain text and voice notes become messages for her next call.
+**Automations, built in today and n8n-ready.** All eight run inside the server now (Open-Meteo, Twilio SMS, Telegram, calendar and sheet feeds, Gemini reading). Every automation event is already offered, HMAC-signed, to an n8n webhook once `N8N_WEBHOOK_URL` is set, and n8n gets its own `/mcp/family` token that can only read and log (never approve, call or change switches). Spec: [`docs/n8n.md`](docs/n8n.md).
+
+**Telegram bot:** a clean card after every call. One-tap buttons update every sibling's copy ("✅ Ravi is on it"). Commands: `/today`, `/tell`, `/needs`, `/meds`, `/call`, `/remind tomorrow 9am eye drops`, `/story`, `/stories`, `/errand`, `/bill`, `/plan Ravi visiting Saturday 6pm`, `/brief`, `/auto`, `/away`, `/digest`. Plain text and voice notes become messages for her next call; a forwarded bill SMS or a photo of a bill is read and tracked.
 
 **Server:**
-- **`/mcp/agent`** (voice agent, 25 tools, incl. `log_vital`, `add_need`, `save_life_story`, `log_brain_game`, `request_errand`, `confirm_errand_delivered`): `log_medication`, `log_wellbeing`, `save_memory`, `check_scam`, `send_family_message`, `get_today_context`, `recall_memory`, `mark_message_delivered`, `set_reminder`, `request_callback`, `update_call_preferences`, `record_consent`, `raise_emergency`, `log_scam_drill`, `request_appointment`, `get_shared_with_family`, `keep_private`, `log_life_certificate`, `relay_wish`
-- **`/mcp/family`** (Claude, 45 tools, incl. wellbeing + AI suggestions, readings, needs, call rota, health card, story book, mind gym, call style, and errands: `list_vendors`, `add_vendor`, `run_errand`, `ask_vendor`, `get_errands`, `cancel_errand`): weekly summary, trends, status, alerts + ack, conversation starters, audit log, call history, add/update/remove medication, leave a message, call now, set schedule, doctor brief, refills, book/get appointments, reminders (get/set/cancel), occasions (get/add), pension life certificate (status/mark), and "what she hears" (the read-back). Try it with `pnpm ask-family`.
+- **`/mcp/agent`** (voice agent, 27 tools, incl. `log_vital`, `add_need`, `save_life_story`, `log_brain_game`, `request_errand`, `confirm_errand_delivered`, `note_bill`, `get_family_plans`): `log_medication`, `log_wellbeing`, `save_memory`, `check_scam`, `send_family_message`, `get_today_context`, `recall_memory`, `mark_message_delivered`, `set_reminder`, `request_callback`, `update_call_preferences`, `record_consent`, `raise_emergency`, `log_scam_drill`, `request_appointment`, `get_shared_with_family`, `keep_private`, `log_life_certificate`, `relay_wish`
+- **`/mcp/family`** (Claude, 56 tools, incl. wellbeing + AI suggestions, readings, needs, call rota, health card, story book, mind gym, call style, errands: `list_vendors`, `add_vendor`, `run_errand`, `ask_vendor`, `get_errands`, `cancel_errand`, and automations: `get_automations`, `set_automation`, `try_automation`, `read_bill`, `get_bills`, `mark_bill_paid`, `add_family_plan`, `get_family_plans`, `get_family_brief`, `set_day_advisory`, `get_calendar_links`): weekly summary, trends, status, alerts + ack, conversation starters, audit log, call history, add/update/remove medication, leave a message, call now, set schedule, doctor brief, refills, book/get appointments, reminders (get/set/cancel), occasions (get/add), pension life certificate (status/mark), and "what she hears" (the read-back). Try it with `pnpm ask-family`.
 - **Call engine:** a context builder pushes dynamic variables (meds, follow-ups, messages, last summary, live weather). Outbound calls go through ElevenLabs + Twilio, with a labelled *simulated* mode when no keys are set. There is also a no-answer ladder and a local scheduler for reminders, callbacks, retries and daily calls.
 - **Post-call brain:** HMAC-verified webhook, then redacted transcript turns purged after 24 h, then the insight pass (LLM via `LLM_PROVIDER`, or deterministic rules), then memories, quality checks, flag alerts, and nudges + starters. When Amma mentions a family call, it counts toward the metric.
 - **Safety:** risk tiers T0–T3 enforced in code. The emergency cascade alerts all family, places briefing calls to the son and the neighbour, and repeats until acknowledged. Scam Shield, PII redaction (en/hi/kn), and an audit of every call.
@@ -125,6 +137,7 @@ Spec: [`docs/errands.md`](docs/errands.md).
   - no payments, shop hours and retries;
   - delivery confirmed in her call;
   - a fair-price watch and an "expected visitors" scam check.
+- [x] Automations (Phase 11, [docs/n8n.md](docs/n8n.md)): heat and storm watch, BP watch, doctor brief with an expiring share link, family calendar feed, bills and pension reader (SMS, email or photo), Sunday family brief with owners, neighbour SMS check, self-filling health sheet, and family plans in her call. Built in today; n8n event bridge (HMAC) and a read-and-log-only n8n door ready for later.
 - [x] Prescription photo → schedule (vision LLM + deterministic Indian Rx shorthand, family confirms every line, photo never stored) and the clinic-calling agent (third ElevenLabs agent, own `/mcp/clinic` door, books on the elder's consent, tells her in the next call)
 
 ## Team SantaClaude

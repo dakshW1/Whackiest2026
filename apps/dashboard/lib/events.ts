@@ -53,6 +53,16 @@ export function toFeed(ev: LiveEvent): FeedItem | null {
       return { ...base, kind: "system", text: `Schedule updated by ${p.by}`, detail: [p.status, p.pausedUntil && `until ${p.pausedUntil}`, p.callTimeLocal && `at ${p.callTimeLocal}`].filter(Boolean).join(" · ") };
     case "appointment.updated":
       return { ...base, kind: p.appointment?.status === "confirmed" ? "ack" : p.appointment?.status === "no_slot" || p.appointment?.status === "failed" ? "alert" : "system", text: p.label ?? "Appointment updated", detail: p.appointment?.mode === "simulated" ? "simulated clinic call" : undefined };
+    case "automation.ran":
+      return { ...base, kind: p.ok === false ? "alert" : "system", text: p.label ?? "Automation ran", detail: p.test ? "test run" : undefined };
+    case "advisory.set":
+      return { ...base, kind: p.cleared ? "system" : "alert", text: p.label ?? "Today's advice updated", detail: p.advisory?.sayToHer };
+    case "bill.updated":
+      return { ...base, kind: p.bill?.docType === "scam" ? "alert" : p.bill?.status === "paid" ? "ack" : "system", text: p.label ?? "Bill updated" };
+    case "plan.updated":
+      return { ...base, kind: "system", text: p.label ?? "Family plan updated" };
+    case "brief.ready":
+      return { ...base, kind: "ack", text: p.label ?? "Family brief ready" };
     case "errand.updated": {
       const st = p.errand?.status as string | undefined;
       return { ...base, kind: st === "booked" || st === "answered" || st === "delivered" ? "ack" : st === "needs_family" || st === "failed" || st === "unavailable" ? "alert" : st === "calling" ? "call" : "system", text: p.label ?? "Errand updated", detail: p.errand?.callMode === "simulated" ? "simulated shop call" : p.errand?.outcome?.summary };

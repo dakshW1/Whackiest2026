@@ -127,6 +127,21 @@ describe.each(engines)("%s", (_name, make) => {
     expect((await repo.listVendors(DEMO.familyId)).some((v) => v.vendorId === "vnd_electric")).toBe(false);
   });
 
+  it("automations round-trip: switches, today's advice, bills, family plans, briefs", async () => {
+    expect((await repo.listAutomations(DEMO.familyId)).length).toBe(8);
+    expect((await repo.getAutomation(DEMO.familyId, "neighbour_sms"))?.consentBy).toBe("Ravi");
+    const today = new Date().toISOString().slice(0, 10);
+    await repo.putAdvisory({ elderId: DEMO.elderId, date: today, kind: "heat", severity: "warning", sayToHer: "Stay in from 12 to 4.", forFamily: "41C", facts: { tempMax: 41 }, source: "test", createdBy: "test", createdAt: new Date().toISOString() });
+    expect((await repo.getAdvisory(DEMO.elderId, today))?.facts.tempMax).toBe(41);
+    expect((await repo.listBills(DEMO.elderId)).map((b) => b.billId)).toContain("bill_seed_bescom");
+    expect((await repo.getBill(DEMO.elderId, "bill_seed_bescom"))?.refMasked).toBe("••4411");
+    const plans = await repo.listPlans(DEMO.familyId);
+    expect(plans.map((p) => p.planId).sort()).toEqual(["plan_aarav_call", "plan_ravi_visit"]);
+    await repo.deletePlan(DEMO.familyId, "plan_aarav_call");
+    expect((await repo.listPlans(DEMO.familyId)).map((p) => p.planId)).toEqual(["plan_ravi_visit"]);
+    expect((await repo.listBriefs(DEMO.elderId)).length).toBe(1);
+  });
+
   it("privacy holds across engines: private memories never reach family views", async () => {
     const elder = (await repo.getElder(DEMO.elderId))!;
     const { memories, privateCount } = await filterForFamily(elder);
@@ -151,6 +166,10 @@ describe.each(engines)("%s", (_name, make) => {
     expect(await repo.listOccasions(DEMO.familyId)).toHaveLength(0);
     expect(await repo.listVendors(DEMO.familyId)).toHaveLength(0);
     expect(await repo.listErrands(DEMO.elderId)).toHaveLength(0);
+    expect(await repo.listAutomations(DEMO.familyId)).toHaveLength(0);
+    expect(await repo.listBills(DEMO.elderId)).toHaveLength(0);
+    expect(await repo.listPlans(DEMO.familyId)).toHaveLength(0);
+    expect(await repo.listBriefs(DEMO.elderId)).toHaveLength(0);
     expect((await repo.listAllElders()).filter((e) => e.familyId === DEMO.familyId)).toHaveLength(0);
   });
 });

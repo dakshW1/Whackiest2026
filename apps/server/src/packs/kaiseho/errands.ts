@@ -5,6 +5,7 @@ import { ToolRejected } from "../../control/tiers";
 import { elevenLabsReady, isPlaceholderPhone, placeOutboundCall } from "../../engine/calls";
 import { emit } from "../../engine/events";
 import { addDays, localDate, newId, nowIso } from "../../engine/ids";
+import { automationEvent, errandCalendarButton } from "./automations";
 import { editTelegram, escapeHtml as esc, type InlineButton } from "../../engine/notify/telegram";
 import { cancel, every, scheduleAt } from "../../engine/scheduler";
 import { env } from "../../env";
@@ -256,6 +257,7 @@ export async function cardParts(e: Errand, elder: Elder): Promise<{ title: strin
       if (e.priceFlag) lines.push(`💸 ${e.priceFlag}`);
       if (o.vendorRequests?.some((r) => r.kind === "prescription_needed")) lines.push("📄 They'll want to see the prescription at delivery.");
       buttons = [[{ text: "📦 It arrived", callback_data: `ed:${id}` }, { text: "📝 What was said", callback_data: `et:${id}` }]];
+      { const cal = errandCalendarButton(elder, e); if (cal) buttons.push([cal]); }
       break;
     }
     case "answered":
@@ -567,6 +569,7 @@ export async function recordBooked(elder: Elder, errandId: string, o: { etaLocal
     summary: `Booked with ${e.vendorName}: ${etaSpoken}${o.price ? `, ₹${o.price}` : ""}.`,
     etaLocalIso: eta, etaSpoken: clean(etaSpoken).slice(0, 80), price: o.price, reference: o.reference ? clean(o.reference).slice(0, 20) : undefined,
   });
+  if (eta) await automationEvent(elder, "errand.booked", { shop: e.vendorName, kind: e.kind, eta, etaText: o.etaText }, { note: `Added "${e.kind === "gas" ? "Gas cylinder" : "Delivery"} from ${e.vendorName}" (${etaSpoken}) to the family calendar` }).catch(() => []);
   // Her list: the shop is arranging it (she hears the details from errands_note, not twice).
   const repo = getRepo();
   for (const id of e.needIds ?? []) {

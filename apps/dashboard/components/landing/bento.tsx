@@ -151,9 +151,10 @@ export const MORE_FEATURES = [
   ["🩸", "Readings by voice", "“Sugar was 126.” Logged, ranged, charted."],
   ["🏦", "Pension life certificate", "Reminds every November, spots the fake “update” calls."],
   ["🎉", "Birthdays & festivals", "Relays her wishes to the grandchildren."],
-  ["🧾", "Doctor brief", "One printable page before every visit."],
+  ["🧾", "Bills & doctor brief", "Forward a bill, get a reminder. The doctor gets her summary the night before."],
   ["🆔", "Emergency health card", "A QR on the fridge for neighbours and paramedics."],
   ["💬", "Messages both ways", "Your words, said warmly in her next call."],
   ["🎙️", "Her choice of style", "Clear assistant or warm companion. Never a cloned voice."],
   ["🤖", "Errands by phone", "“The gas is low.” After your tap, KaiseHo phones her gas agency."],
+  ["🌡️", "Heatwave watch", "41°C today? She's told to stay in from 12 to 4, in her own call."],
 ];

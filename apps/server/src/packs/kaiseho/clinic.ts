@@ -93,9 +93,11 @@ export async function confirmAppointment(elder: Elder, appointmentId: string, sl
   await repo.putMemory({ elderId: elder.elderId, memoryId: newId("mem"), type: "event", text: `Appointment with ${appt.doctor} on ${appt.slotSpoken}`,
     importance: 4, private: false, followUpAfter: appt.slotLocalIso.slice(0, 10), followUpDone: false, source: "tool", lastMentionedAt: nowIso(), createdAt: nowIso() });
 
+  const { onAppointmentConfirmed } = await import("./automations");
+  const calButtons = await onAppointmentConfirmed(elder, appt).catch(() => undefined);
   await createAlert({ elder, severity: "info", type: "appointment", title: `Appointment booked: ${appt.slotSpoken}`,
     body: `KaiseHo called ${appt.clinicName} and booked ${elder.preferredName}'s ${appt.reason} with ${appt.doctor} for ${appt.slotSpoken}. She'll be told in her next call.`,
-    data: { appointmentId: appt.appointmentId }, telegramLines: ["📅 Add it to your calendar, or plan to go with her."] });
+    data: { appointmentId: appt.appointmentId }, telegramLines: ["📅 Tap below to add it to your calendar, or plan to go with her."], buttons: calButtons });
   emit("appointment.updated", elder.familyId, { appointment: appt, label: `✅ ${appt.clinicName} confirmed ${appt.slotSpoken}` }, elder.elderId);
   return appt;
 }

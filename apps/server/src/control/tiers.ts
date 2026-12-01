@@ -47,7 +47,22 @@ const T2_LIMITS: Record<string, { perCall?: number; perDay?: number }> = {
   run_errand: { perDay: 6 },
   ask_vendor: { perDay: 6 },
   add_vendor: { perDay: 5 },
+  // Automations
+  set_automation: { perDay: 20 },
+  try_automation: { perDay: 12 },
 };
+
+/**
+ * n8n's own door (docs/n8n.md §6.3): an n8n workflow acts as actor "n8n:<recipe>" and may only
+ * read, or write low-risk things (advice for today, a bill, a list item, a reminder). It can never
+ * approve, call anyone, change automations or touch safety tools.
+ */
+export const N8N_ALLOWED = new Set([
+  "list_elders", "get_status", "get_weekly_summary", "get_trends", "get_vitals", "get_needs", "get_appointments", "get_errands", "get_alerts",
+  "get_doctor_brief", "get_pension_status", "get_refills", "get_bills", "get_family_plans", "get_family_brief", "get_automations",
+  "set_day_advisory", "read_bill", "add_need_for_elder", "add_family_plan", "mark_bill_paid",
+]);
+const N8N_PER_HOUR = 60;
 const counters = new Map<string, number>();
 function bump(key: string, limit: number): void {
   const n = (counters.get(key) ?? 0) + 1;
@@ -56,6 +71,12 @@ function bump(key: string, limit: number): void {
 }
 export function resetRateLimits(): void {
   counters.clear();
+}
+
+function enforceActor(name: string, tier: Tier, actor: string, elder: Elder): void {
+  if (!actor.startsWith("n8n:")) return;
+  if (!N8N_ALLOWED.has(name) || tier === "T2" || tier === "T3") throw new ToolRejected("not allowed for n8n workflows", "n8n can read and log; a family member must do this");
+  bump(`n8n#${elder.familyId}#${new Date().toISOString().slice(0, 13)}`, N8N_PER_HOUR);
 }
 
 function enforceTier(name: string, tier: Tier, args: Record<string, unknown>, elder: Elder): void {
@@ -116,6 +137,7 @@ export async function runTool<A extends Record<string, unknown>>(
   if (ctx.familyId && elder.familyId !== ctx.familyId) return reject("not in your family", "only your family's elders are accessible");
 
   try {
+    enforceActor(spec.name, spec.tier, ctx.actor, elder);
     enforceTier(spec.name, spec.tier, args, elder);
     const result = await spec.run(args, { elder, actor: ctx.actor });
     // Voice latency: the agent door gets short results; the family door (Claude) gets full ones. Always valid JSON.
