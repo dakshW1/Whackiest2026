@@ -43,12 +43,20 @@ async function callBedrock(system: string, user: string, timeoutMs: number): Pro
 }
 
 /** Google Gemini (generateContent). JSON mode keeps replies machine-readable. */
-/** Busy or rate-limited models (503/429/500) fall through to the next one. */
+/**
+ * Busy, rate-limited or missing models (503/429/500/404) fall through to the next one.
+ * Free-tier quotas are counted per model ("GenerateRequestsPerDayPerProjectPerModel"), so when one model's
+ * daily quota is spent, the next model usually still works. A spent model is skipped until Google's retryDelay.
+ */
 const GEMINI_FALLBACKS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3-flash-preview"];
+const spentUntil = new Map<string, number>();
+/** Models whose quota is used up right now (for the health check and logs). */
+export function geminiSpentModels(): string[] { return [...spentUntil].filter(([, t]) => t > Date.now()).map(([m]) => m); }
 async function callGemini(system: string, user: string, timeoutMs: number, image?: ImageInput, model?: string): Promise<string> {
-  const models = [...new Set([model ?? env.LLM_MODEL ?? GEMINI_FALLBACKS[0], ...GEMINI_FALLBACKS])];
+  const models = [...new Set([model ?? env.LLM_MODEL ?? GEMINI_FALLBACKS[0], ...GEMINI_FALLBACKS])].filter((m) => (spentUntil.get(m) ?? 0) <= Date.now());
   const deadline = Date.now() + timeoutMs;
-  let lastErr: Error = new Error("no Gemini model available");
+  let lastErr: Error = new Error("LLM 429: quota used up on every Gemini model");
+  let quotaOnly = true;
   for (const m of models) {
     const left = deadline - Date.now();
     if (left < 300) break;
@@ -56,11 +64,13 @@ async function callGemini(system: string, user: string, timeoutMs: number, image
       return await callGeminiModel(m, system, user, left, image);
     } catch (err) {
       lastErr = err as Error;
-      if (/LLM 429/.test(lastErr.message) && /quota/i.test(lastErr.message)) { tripBreaker(lastErr); throw lastErr; } // quota is per project: other models won't help
-      if (!/LLM (503|429|500)/.test(lastErr.message)) throw lastErr;
-      console.warn(`[llm] ${m} busy, trying next model`);
+      const quota = /LLM 429/.test(lastErr.message) && /quota|RESOURCE_EXHAUSTED/i.test(lastErr.message);
+      if (!quota) quotaOnly = false;
+      if (!/LLM (503|429|500|404)/.test(lastErr.message)) throw lastErr;
+      console.warn(`[llm] ${m} ${quota ? "quota used up" : "unavailable"}, trying the next model`);
     }
   }
+  if (quotaOnly) tripBreaker(lastErr); // every model is out of quota: let the rules answer for a while
   throw lastErr;
 }
 
@@ -76,7 +86,15 @@ async function callGeminiModel(m: string, system: string, user: string, timeoutM
     }),
     signal: AbortSignal.timeout(timeoutMs),
   });
-  if (!res.ok) throw new Error(`LLM ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) {
+    const text = await res.text();
+    if (res.status === 429 && /quota|RESOURCE_EXHAUSTED/i.test(text)) {
+      // Daily quota: skip this model until Google says it resets (fallback 10 min for per-minute limits).
+      const secs = Number(text.match(/"retryDelay":s*"(d+)(?:.d+)?s"/)?.[1] ?? 600);
+      spentUntil.set(m, Date.now() + Math.max(60, secs) * 1000);
+    }
+    throw new Error(`LLM ${res.status} (${m}): ${text.slice(0, 200)}`);
+  }
   const body = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
   return (body.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
 }

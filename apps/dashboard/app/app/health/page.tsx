@@ -13,6 +13,7 @@ import { AppointmentsCard, PrescriptionCard } from "@/components/CareCards";
 import { HealthCard } from "@/components/HealthCard";
 import { HealthCardQR } from "@/components/Insight";
 import { MedicinesPanel } from "@/components/Panels";
+import { WatchSection } from "@/components/WatchSection";
 import { C, ChartTooltip, LegendDot, VitalChart } from "@/components/charts";
 import { Card, CardHeader, Segmented, Skeleton, cx } from "@/components/ui";
 import type { Errand } from "@kaiseho/shared";
@@ -237,6 +238,9 @@ export default function HealthPage() {
           </div>
         </section>
       </div>
+
+      {/* ---------- from her watch (Galaxy Watch via Health Connect) ---------- */}
+      <WatchSection elderId={elderId} />
 
       {/* ---------- medicines and appointments ---------- */}
       <h2 className="pt-2 text-[1.25rem] font-medium tracking-[-0.03em]">Medicines &amp; appointments</h2>
