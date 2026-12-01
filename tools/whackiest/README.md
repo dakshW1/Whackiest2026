@@ -13,23 +13,25 @@ Our answer to **wHACKiest Brownie Challenge 1**. Two zero-dependency Node tools 
 Run `pnpm install` once, or `pnpm whack install`. This sets `core.hooksPath=.githooks`.
 
 ```
-$ git add apps/server/src/packs/kaiseho/callStyle.ts apps/server/test/phase15.test.ts
+$ git add src/auth/googleLogin.ts test/googleLogin.test.ts
 $ git commit
-wHACKiest ▸ 2 files staged → brainwave (ai/ml implementations), close to whack
-wHACKiest ▸ suggested: brainwave: implement style guide and style overrides in server
+wHACKiest ▸ 2 files staged → whack (new features)
+wHACKiest ▸ suggested: whack: add sign in with google, sign out and google login in auth
 ```
 
 The editor then opens with the suggestion already written. The reasoning sits under it as comments:
 
 ```
-brainwave: implement style guide and style overrides in server
+whack: add sign in with google, sign out and google login in auth
 
 # ------------------------ wHACKiest ------------------------
-# Suggested type: brainwave (AI/ML implementations)
-# Scores: brainwave 48% · whack 41% · checkpoint 7% · unbreak 4%
-# Close call between brainwave and whack: change the prefix if whack fits better.
+# Suggested type: whack (New features)
+# Scores: whack 98% · checkpoint 2%
+# Prefixes: whack, unbreak, polish, brainwave, experiment, blueprint, scribble, tune, checkpoint
 # Edit the first line if needed. Save to commit; an empty message aborts.
 ```
+
+For a close call or a mixed change, the comments also name the runner-up and give the exact `git add` commands to split it. See [`docs/brownie-challenge.md`](../../docs/brownie-challenge.md) for real outputs.
 
 Saving approves the message, any edit is kept, and an empty message aborts the commit.
 
