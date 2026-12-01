@@ -305,9 +305,15 @@ File: `agent/kaiseho-errands.prompt.md`. It is created by `pnpm setup:elevenlabs
   - **The job:** `kind`, `intent`, `items_text`, `question`, `preferred_window`.
   - **Details for the shop:** `customer_ref`, `payment_text`, `contact_text`, `last_price_text`.
 
-**First message** (English template; Hindi and Kannada variants are picked by the vendor's language):
-`Namaskara! I'm an AI assistant from KaiseHo, calling for {{elder_name}} at {{address_short}}. {{opening_ask}}`
-where `opening_ask` is built per intent, e.g. "I'd like to book a gas cylinder refill, please." or "Could you tell me if you have Insulin Glargine in stock?"
+**First message: confirm the shop before saying anything about her.** The agent opens with the AI disclosure and an identity check, in the shop's language:
+`Hello! This is an AI assistant calling from KaiseHo. Am I speaking with {{shop_short}}?` (Hindi: `नमस्ते! … क्या यह {{shop_short}} है?`; Kannada shops get `Namaskara!` then English).
+Only after they say yes does it say `{{intro_line}}` (her name, address and the ask). A wrong number hears nothing about her and the errand is marked `wrong number`.
+
+**Smarter calls (Phase 13):**
+- **Family instructions** (up to 500 characters, redacted) reach the agent as `family_instructions`, e.g. "the 5 kg cylinder, not 14 kg".
+- **Per-errand options** the family switches on: put the shop through to a family member if they need a person (`handoff_name` / `handoff_phone`, a warm transfer), a price limit (`price_limit`), earliest slot, ask the person's name, share a family number for delivery.
+- **Shop memory:** `note_shop_fact` saves the person who answers, hours, delivery area and phone-menu path on the vendor (`learned`, `ivr`); the next call gets it as `shop_notes` and `ivr_hint`. The family sees it on the shop card and can tap "forget".
+- **First call to a shop** (`first_time=yes`): the agent also checks they deliver to her area and asks the person's name.
 
 ### System prompt
 ```text

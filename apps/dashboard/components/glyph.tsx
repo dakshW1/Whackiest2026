@@ -24,7 +24,7 @@ const MAP: Record<string, [LucideIcon, Hue]> = {
   festival: [Sun, "brand"], anniversary: [Flower2, "rose"], birthday: [Gift, "rose"],
   // family line
   connect: [Handshake, "teal"], join_live: [PhoneCall, "brand"], emergency: [Siren, "danger"], parivaar: [Users, "violet"], kahani: [BookOpen, "rose"],
-  elder: [UserRound, "brand"], family: [User, "teal"], neighbour: [Building2, "violet"], grandchild: [Baby, "rose"], hospital: [Hospital, "danger"], vendor: [Store, "neutral"],
+  shop: [Store, "teal"], elder: [UserRound, "brand"], family: [User, "teal"], neighbour: [Building2, "violet"], grandchild: [Baby, "rose"], hospital: [Hospital, "danger"], vendor: [Store, "neutral"],
   // agents
   saathi: [Smile, "brand"], sehat: [HeartPulse, "rose"], chaukidar: [ShieldCheck, "good"], munshi: [ReceiptIndianRupee, "warn"], dukaan: [Store, "teal"], clinic: [Hospital, "violet"], setu: [Handshake, "teal"], bot: [Bot, "violet"],
   story: [BookHeart, "rose"], care: [HandHeart, "rose"], notify: [Bell, "brand"],

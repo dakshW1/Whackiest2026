@@ -394,12 +394,20 @@ export const FAMILY_TOOLS = {
       elder_id, vendor_id: z.string().optional().describe("From list_vendors; or give kind"), kind: z.enum(["gas", "chemist", "grocery", "repair", "lab", "driver", "other"]).optional(),
       items: z.array(z.object({ name: z.string().min(2).max(60), qty: z.string().max(20).optional(), note: z.string().max(60).optional() })).max(8).optional().describe("What to order (gas: can be empty)"),
       preferred_window: z.string().max(60).optional().describe("e.g. 'tomorrow morning'"),
+      instructions: z.string().max(500).optional().describe("Anything the shop should be told, in plain words: 'the 5 kg cylinder', 'leave it with the watchman', 'ask for Ramesh'"),
+      connect_me_if_needed: z.boolean().optional().describe("If the shop needs a person (payment, a choice), transfer their call to me"),
+      max_price: z.number().int().min(1).max(200000).optional().describe("Don't book above this many rupees; ask me instead"),
+      earliest_slot: z.boolean().optional().describe("Ask for the earliest slot they have"),
     },
     spec: {
       name: "run_errand", tier: "T2", label: (_a, r) => `🤖 Errand via Claude: ${r.what} (${r.status})`,
       run: async (a, { elder, actor }) => {
         if (!a.vendor_id && !a.kind) throw new ToolRejected("which shop?", "pass vendor_id from list_vendors, or kind");
-        const { errand: e, merged } = await createErrand(elder, { vendorId: a.vendor_id, kind: a.kind, intent: "order", items: a.items, preferredWindow: a.preferred_window, requestedBy: actor.replace(/^family:/, "claude:") });
+        const me = actor.replace(/^(family|claude):/, "");
+        const { errand: e, merged } = await createErrand(elder, {
+          vendorId: a.vendor_id, kind: a.kind, intent: "order", items: a.items, preferredWindow: a.preferred_window, requestedBy: actor.replace(/^family:/, "claude:"),
+          instructions: a.instructions, options: { connectMemberId: a.connect_me_if_needed ? me : undefined, maxPrice: a.max_price, earliest: a.earliest_slot },
+        });
         return {
           ok: true, errand_id: e.errandId, what: `${itemsText(e)} from ${e.vendorName}`, status: e.status, merged, shared_with_shop: e.disclosed,
           next_step: e.status === "awaiting_approval" ? "Waiting for a family member to tap ✅ Go ahead on Telegram or the Errands page. Then KaiseHo calls the shop." : e.status === "needs_family" ? e.outcome?.summary : "KaiseHo will call the shop shortly (only during its opening hours).",
@@ -409,12 +417,12 @@ export const FAMILY_TOOLS = {
   }),
   ask_vendor: t({
     description: "Ask KaiseHo to PHONE one of her saved shops with a question, e.g. 'Do you have Insulin Glargine in stock?' or 'Is Dr. Rao in on Saturday?'. Nothing is ordered. Needs a family tap first, like run_errand.",
-    shape: { elder_id, vendor_id: z.string().optional(), kind: z.enum(["gas", "chemist", "grocery", "repair", "lab", "driver", "other"]).optional(), question: z.string().min(5).max(140) },
+    shape: { elder_id, vendor_id: z.string().optional(), kind: z.enum(["gas", "chemist", "grocery", "repair", "lab", "driver", "other"]).optional(), question: z.string().min(5).max(140), instructions: z.string().max(500).optional().describe("Context for the shop, e.g. 'she needs it before Friday'") },
     spec: {
       name: "ask_vendor", tier: "T2", label: (a) => `🤖 Question for a shop via Claude: ${a.question.slice(0, 50)}`,
       run: async (a, { elder, actor }) => {
         if (!a.vendor_id && !a.kind) throw new ToolRejected("which shop?", "pass vendor_id from list_vendors, or kind");
-        const { errand: e } = await createErrand(elder, { vendorId: a.vendor_id, kind: a.kind, intent: "ask", question: a.question, requestedBy: actor.replace(/^family:/, "claude:") });
+        const { errand: e } = await createErrand(elder, { vendorId: a.vendor_id, kind: a.kind, intent: "ask", question: a.question, instructions: a.instructions, requestedBy: actor.replace(/^family:/, "claude:") });
         return { ok: true, errand_id: e.errandId, status: e.status, next_step: e.status === "awaiting_approval" ? "Waiting for a family tap on Telegram, then KaiseHo calls." : "KaiseHo will call shortly." };
       },
     },

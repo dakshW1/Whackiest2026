@@ -82,33 +82,57 @@ export function CallTimeline({ elderId, name }: { elderId: string; name: string 
   );
 }
 
-/** Her choice: a clear assistant or a warm companion (no voice cloning, ever). */
+/** Her choice: clear & quick or warm & unhurried. Mirrors apps/server/src/packs/kaiseho/callStyle.ts. */
+const STYLES = {
+  clear: {
+    title: "Clear & quick", minutes: "~2 min", speed: "1.06×", bars: [5, 8, 6, 9, 7, 9, 6, 8, 7, 9, 6, 8],
+    tagline: "Polite, crisp, every question asked",
+    rows: [["Pace", "Brisk: replies as she finishes, 1–2 short sentences"], ["Pauses", "Almost none, no fillers or repeating back"], ["Covers", "Sleep, food, pain, every medicine by name, readings, messages, household, requests"], ["Extras", "Stories and games only if she asks"]],
+    sample: ["“Good morning, Amma. Did you take your Metformin after breakfast?”", "“नमस्ते अम्मा जी। नाश्ते के बाद Metformin ले ली आपने?”"],
+  },
+  warm: {
+    title: "Warm & unhurried", minutes: "~5 min", speed: "0.90×", bars: [4, 6, 3, 0, 5, 7, 4, 0, 0, 6, 5, 3],
+    tagline: "Like a grandchild with time to chat",
+    rows: [["Pace", "Gentle: slower voice, lets her finish, a soft “achha…” first"], ["Pauses", "Natural pauses; one open follow-up on what she said"], ["Covers", "The same checklist, woven into the conversation"], ["Extras", "Story question and mind game when she's in the mood"]],
+    sample: ["“Good morning, Amma… how did you sleep? Did the jasmine flower today?”", "“नमस्ते अम्मा… रात को नींद अच्छी आई? आज चमेली में फूल आए?”"],
+  },
+} as const;
+
 export function CallStyleCard({ elderId, name }: { elderId: string; name: string }) {
   const { data, reload } = useApi<{ elder: { voiceStyle?: "clear" | "warm" } }>(`/elders/${elderId}/profile`);
-  const cur = data?.elder.voiceStyle ?? "warm";
+  const cur = data?.elder.voiceStyle ?? "clear";
   const { bump } = useLive();
   const set = async (s: "clear" | "warm") => { await api(`/elders/${elderId}/voice-style`, { method: "PATCH", body: JSON.stringify({ voiceStyle: s }) }); reload(); bump(); };
-  const opts = [
-    { k: "clear" as const, title: "Clear assistant", sub: "Short and to the point. Medicines, anything worrying, done in ~2 minutes.", line: "“Namaste. Did you take your Metformin today?”", icon: Mic2 },
-    { k: "warm" as const, title: "Warm companion", sub: "Chatty and curious about her day, her plants, her friends. ~3–5 minutes.", line: "“Namaste Amma! Did the jasmine flower today?”", icon: Sparkles },
-  ];
   return (
     <Card>
-      <CardHeader icon={Mic2} tone="navy" kicker={`${name} can change this by voice anytime`} title="How KaiseHo talks to her" />
+      <CardHeader icon={Mic2} tone="navy" kicker={`${name} can change this by voice: “keep it short” or “let's chat”`} title="How Saathi talks to her" />
       <div className="grid gap-3 sm:grid-cols-2">
-        {opts.map((o) => (
-          <button key={o.k} onClick={() => set(o.k)} className={cx("group relative rounded-2xl p-4 text-left ring-1 transition", cur === o.k ? "bg-saffron-soft ring-saffron/60" : "bg-ink/[0.03] ring-sand hover:ring-sand-deep")}>
-            <div className="flex items-center justify-between">
-              <o.icon className={cx("size-5", cur === o.k ? "text-saffron" : "text-muted")} />
-              <span className={cx("grid size-5 place-items-center rounded-full ring-1", cur === o.k ? "bg-saffron text-on-saffron ring-saffron" : "ring-sand-deep")}>{cur === o.k && <CheckCheck className="size-3" />}</span>
-            </div>
-            <p className="mt-3 font-display text-[1.05rem] font-semibold">{o.title}</p>
-            <p className="mt-1 text-[12.5px] leading-snug text-muted">{o.sub}</p>
-            <p className="mt-3 font-serif text-[15px] italic opacity-90">{o.line}</p>
-          </button>
-        ))}
+        {(["clear", "warm"] as const).map((k) => {
+          const st = STYLES[k];
+          const on = cur === k;
+          return (
+            <button key={k} onClick={() => set(k)} aria-pressed={on} className={cx("group relative flex flex-col rounded-[16px] p-4 text-left ring-1 transition", on ? "bg-saffron-soft ring-saffron/60" : "bg-paper-2 ring-sand hover:ring-sand-deep")}>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-[15px] font-semibold tracking-[-0.01em]">{st.title}</p>
+                  <p className="text-[12px] text-muted">{st.tagline}</p>
+                </div>
+                <span className={cx("grid size-5 shrink-0 place-items-center rounded-full ring-1", on ? "bg-saffron text-on-saffron ring-saffron" : "ring-sand-deep")}>{on && <CheckCheck className="size-3" />}</span>
+              </div>
+              <div className="mt-3 flex items-end gap-3">
+                <span className="text-[1.5rem] leading-none font-semibold tracking-[-0.03em]">{st.minutes}</span>
+                <span className="flex h-6 flex-1 items-end gap-[3px]" aria-hidden>{st.bars.map((h, i) => <span key={i} className={cx("w-full rounded-full", h ? (on ? "bg-saffron" : "bg-faint/60") : "bg-transparent")} style={{ height: `${Math.max(2, h * 2.6)}px` }} />)}</span>
+                <span className="text-[11.5px] font-medium text-muted tabular">voice {st.speed}</span>
+              </div>
+              <dl className="mt-3 space-y-1.5 border-t border-sand pt-3 text-[12px]">
+                {st.rows.map(([a, b]) => <div key={a} className="grid grid-cols-[56px_1fr] gap-2"><dt className="font-semibold text-muted">{a}</dt><dd className="leading-snug">{b}</dd></div>)}
+              </dl>
+              <div className="mt-3 space-y-1 font-serif text-[14.5px] leading-snug italic opacity-90">{st.sample.map((l) => <p key={l}>{l}</p>)}</div>
+            </button>
+          );
+        })}
       </div>
-      <p className="mt-3 text-[11.5px] text-muted">Never a cloned family voice: KaiseHo always says it&apos;s an AI helper. If {name} says “keep it short” in a call, it switches by itself.</p>
+      <p className="mt-3 text-[11.5px] text-muted">Both are equally respectful in every language (aap, neevu, neenga…). Never a cloned family voice: Saathi always says it&apos;s an AI helper. The style also changes the voice itself: its speed, its steadiness and how long the call may run.</p>
     </Card>
   );
 }

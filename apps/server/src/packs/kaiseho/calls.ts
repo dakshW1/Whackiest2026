@@ -8,6 +8,7 @@ import { scheduleJob } from "../../engine/jobs";
 import { getRepo } from "../../repo";
 import { createAlert } from "./alerts";
 import { buildContext } from "./context";
+import { styleOverrides } from "./callStyle";
 
 /**
  * KaiseHo call flows on top of the Ek Call engine: check-ins, reminder/callback calls,
@@ -18,7 +19,7 @@ export async function callElder(elder: Elder, reason: string, extras: Record<str
   if (elder.status === "pending_consent" && reason !== "consent") throw new Error(`${elder.preferredName} hasn't consented yet: make the welcome call first`);
   if ((elder.status === "paused" || elder.status === "stopped") && reason === "daily") throw new Error(`calls are ${elder.status} for ${elder.preferredName}`);
   return startCall({
-    elder, reason, extras, attempt, buildContext, forceSimulated: opts.simulated,
+    elder, reason, extras, attempt, buildContext, forceSimulated: opts.simulated, buildOverrides: (e, r) => styleOverrides(e, r),
     onFailure: (call) => onNoAnswer(elder, call),
   });
 }

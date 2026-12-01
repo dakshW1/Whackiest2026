@@ -27,19 +27,25 @@ export function makeCallId(tz: string): string {
 interface OutboundResult { conversationId?: string; callSid?: string }
 
 /** ElevenLabs outbound call via the native Twilio integration. Verify field names against the API reference. */
-export async function placeOutboundCall(opts: { agentId: string; toNumber: string; dynamicVariables: Record<string, string> }): Promise<OutboundResult> {
-  const res = await fetch(`${env.ELEVENLABS_API_BASE}/v1/convai/twilio/outbound-call`, {
-    method: "POST",
-    headers: { "xi-api-key": env.ELEVENLABS_API_KEY!, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      agent_id: opts.agentId,
-      agent_phone_number_id: env.ELEVENLABS_PHONE_NUMBER_ID,
-      to_number: opts.toNumber,
-      conversation_initiation_client_data: { dynamic_variables: opts.dynamicVariables },
-    }),
-    signal: AbortSignal.timeout(10000),
-  });
-  const body = (await res.json().catch(() => ({}))) as { success?: boolean; conversation_id?: string; callSid?: string; message?: string };
+export async function placeOutboundCall(opts: { agentId: string; toNumber: string; dynamicVariables: Record<string, string>; overrides?: Record<string, unknown> }): Promise<OutboundResult> {
+  const send = async (overrides?: Record<string, unknown>) => {
+    const res = await fetch(`${env.ELEVENLABS_API_BASE}/v1/convai/twilio/outbound-call`, {
+      method: "POST",
+      headers: { "xi-api-key": env.ELEVENLABS_API_KEY!, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        agent_id: opts.agentId,
+        agent_phone_number_id: env.ELEVENLABS_PHONE_NUMBER_ID,
+        to_number: opts.toNumber,
+        conversation_initiation_client_data: { dynamic_variables: opts.dynamicVariables, ...(overrides ? { conversation_config_override: overrides } : {}) },
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    const body = (await res.json().catch(() => ({}))) as { success?: boolean; conversation_id?: string; callSid?: string; message?: string; detail?: unknown };
+    return { res, body };
+  };
+  let { res, body } = await send(opts.overrides);
+  // The agent may not allow a per-call override yet (setup not re-run): call anyway, without them.
+  if ((!res.ok || body.success === false) && opts.overrides && /override/i.test(JSON.stringify(body))) ({ res, body } = await send());
   if (!res.ok || body.success === false) throw new Error(`outbound call failed: ${res.status} ${body.message ?? ""}`.trim());
   return { conversationId: body.conversation_id, callSid: body.callSid };
 }
@@ -53,6 +59,8 @@ export async function startCall(opts: {
   onFailure?: (call: Call, err: Error) => Promise<void>;
   /** Demo replays must never ring a real phone, whatever keys are configured. */
   forceSimulated?: boolean;
+  /** Per-call agent overrides (voice speed, time cap…) from the pack, e.g. her call style. */
+  buildOverrides?: (elder: Elder, reason: string) => Record<string, unknown> | undefined;
 }): Promise<{ call: Call; dynamicVariables: Record<string, string> }> {
   const repo = getRepo();
   const { elder, reason } = opts;
@@ -68,7 +76,7 @@ export async function startCall(opts: {
 
   if (live) {
     try {
-      const r = await placeOutboundCall({ agentId: env.ELEVENLABS_AGENT_ID!, toNumber: elder.phone, dynamicVariables });
+      const r = await placeOutboundCall({ agentId: env.ELEVENLABS_AGENT_ID!, toNumber: elder.phone, dynamicVariables, overrides: opts.buildOverrides?.(elder, reason) });
       call.conversationId = r.conversationId;
       call.callSid = r.callSid;
       await repo.putCall(call);

@@ -6,7 +6,8 @@ import { env } from "../../../env";
 import { getRepo } from "../../../repo";
 import { addService, findService, logService, markPaid, monthlyHisaab, SERVICE_LABEL } from "../household";
 import { bookLabTests, labStatus, logFast, logSymptomCheck, setFastingPlan } from "../careplus";
-import { connectFamily, endBridge, joinLiveCall, lineSummary, postBridgeCard, startGroupCall } from "../familyLine";
+import { connectFamily, connectShop, endBridge, joinLiveCall, lineSummary, postBridgeCard, startGroupCall } from "../familyLine";
+import { vendorsFor } from "../errands";
 import { memberName } from "../rota";
 import { card } from "../tgui";
 import type { FamilyTool } from "./familyTools";
@@ -71,6 +72,34 @@ export const connect_family: AgentTool<typeof connectShape> = {
         return { ok: true, to: m.name, say: `Say: "Connecting you to ${m.name} now, stay on the line." Then say nothing more.` };
       }
       return { ok: true, to: m.name, transfer_needed: true, say: `Say: "Connecting you to ${m.name} now." Then call transfer_to_number for ${a.who} with agent_message: "${a.reason}".` };
+    },
+  },
+};
+
+const shopShape = {
+  elder_id, call_id,
+  kind: z.enum(["gas", "chemist", "grocery", "repair", "lab", "driver", "other"]).describe("Which of her saved shops: gas agency, chemist, kirana/grocery, repair (electrician, plumber), lab, driver"),
+  shop_name: z.string().max(60).optional().describe("The shop's name if she said it, e.g. 'Raju Electricals'"),
+  reason: z.string().min(3).max(140).describe("Why she wants to talk to them, in English, e.g. 'wants to ask the electrician when he is coming'"),
+  elder_consented: z.boolean().describe("true only if she asked to talk to the shop herself"),
+};
+export const connect_shop: AgentTool<typeof shopShape> = {
+  description: "She wants to talk to one of her SAVED shops herself ('dukaan wale se baat karao', 'connect me to the electrician'). Her call moves to the shop: KaiseHo rings them, says their customer wants to talk, and steps out. Say 'Connecting you to <shop> now, please stay on the line', then say nothing more. For simply booking or ordering, use request_errand instead.",
+  shape: shopShape,
+  spec: {
+    name: "connect_shop", tier: "T2", maxResultChars: 400,
+    label: (a, r) => `🏪 Connecting her to ${String(r.shop ?? a.shop_name ?? a.kind)}: ${a.reason.slice(0, 50)}`,
+    run: async (a, { elder }) => {
+      if (!a.elder_consented) throw new ToolRejected("she hasn't asked to talk to the shop", "only connect her if she asks to speak to them herself");
+      await ensureCall(elder.elderId, a.call_id);
+      const shops = (await vendorsFor(elder)).filter((v) => !v.optedOut);
+      const byName = a.shop_name ? shops.find((v) => v.name.toLowerCase().includes(a.shop_name!.toLowerCase().split(" ")[0])) : undefined;
+      const v = byName ?? shops.find((x) => x.kind === a.kind);
+      if (!v) throw new ToolRejected(`no saved ${a.kind} shop for her`, "offer to have the family add it, or request_errand if she just needs something booked");
+      // ~5 s for "connecting you now", then her call moves to the shop.
+      await connectShop(elder, v.vendorId, "agent:asked", a.reason, 5000);
+      const shop = v.name.replace(/\s*\(.*\)\s*$/, "");
+      return { ok: true, shop, say: `Say: "Connecting you to ${shop} now, please stay on the line." Then say nothing more.` };
     },
   },
 };
@@ -145,7 +174,7 @@ export const vendor_callback_update: AgentTool<typeof vendorShape> = {
   },
 };
 
-export const TEAM_AGENT_TOOLS = { log_symptom_check, connect_family, log_household, log_fast, vendor_callback_update };
+export const TEAM_AGENT_TOOLS = { log_symptom_check, connect_family, connect_shop, log_household, log_fast, vendor_callback_update };
 
 // ---------------------------------------------------------------- family door
 

@@ -364,8 +364,9 @@ api.post("/elders/:id/vendors", async (c) => {
 });
 api.patch("/elders/:id/vendors/:vid", async (c) => {
   const e = await elderOr404(c.req.param("id"));
-  const b = z.object({ standing: z.object({ autoApprove: z.boolean(), maxPerMonth: z.number().int().min(1).max(8) }).optional(), optedOut: z.boolean().optional(), notes: z.string().max(120).optional(), hours: z.object({ open: hhmm, close: hhmm, closedDays: z.array(z.number().int().min(0).max(6)).max(7) }).optional() }).parse(await c.req.json());
-  return c.json({ ok: true, vendor: errands.vendorForFamily(await errands.updateVendor(e, c.req.param("vid"), b)) });
+  const b = z.object({ standing: z.object({ autoApprove: z.boolean(), maxPerMonth: z.number().int().min(1).max(8) }).optional(), optedOut: z.boolean().optional(), notes: z.string().max(300).optional(), ivr: z.string().max(120).optional(), forgetLearned: z.boolean().optional(), hours: z.object({ open: hhmm, close: hhmm, closedDays: z.array(z.number().int().min(0).max(6)).max(7) }).optional() }).parse(await c.req.json());
+  const { forgetLearned, ...patch } = b;
+  return c.json({ ok: true, vendor: errands.vendorForFamily(await errands.updateVendor(e, c.req.param("vid"), { ...patch, ...(forgetLearned ? { learned: undefined } : {}) })) });
 });
 api.delete("/elders/:id/vendors/:vid", async (c) => {
   const e = await elderOr404(c.req.param("id"));
@@ -378,6 +379,11 @@ api.post("/elders/:id/errands", async (c) => {
     vendorId: z.string().optional(), kind: VendorKindZ.optional(), intent: z.enum(["order", "ask"]).default("order"),
     items: z.array(z.object({ name: z.string().min(2).max(60), qty: z.string().max(20).optional(), note: z.string().max(60).optional() })).max(8).optional(),
     question: z.string().max(140).optional(), needIds: z.array(z.string()).max(8).optional(), preferredWindow: z.string().max(60).optional(),
+    instructions: z.string().max(500).optional(),
+    options: z.object({
+      connectMemberId: z.string().max(40).optional(), shareMemberId: z.string().max(40).optional(), maxPrice: z.number().int().min(1).max(200000).optional(),
+      earliest: z.boolean().optional(), askName: z.boolean().optional(),
+    }).optional(),
   }).parse(await c.req.json());
   const r = await errands.createErrand(e, { ...b, requestedBy: ACTOR, byName: WHO });
   return c.json({ ok: true, ...r });

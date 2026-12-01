@@ -4,6 +4,7 @@ import { localDate, nowIso } from "../../engine/ids";
 import { makeCallId } from "../../engine/calls";
 import { getRepo } from "../../repo";
 import { buildContext } from "./context";
+import { styleOverrides } from "./callStyle";
 import { DEMO } from "./seed";
 
 /**
@@ -81,6 +82,8 @@ export async function initiationData(body: { caller_id?: string; called_number?:
     vars.greeting = "Hello, you've reached KaiseHo, an AI assistant for a family. How can I help?";
   }
   emit("call.ringing", elder.familyId, { callId, reason: vars.call_reason, mode: "live", inbound: true, from: call.inbound?.who }, elder.elderId);
+  // When SHE rings, she gets her own call style (voice speed, time cap); everyone else the agent default.
+  if (who.kind === "elder") return { type: "conversation_initiation_client_data", dynamic_variables: vars, conversation_config_override: styleOverrides(elder, "inbound") };
   return { type: "conversation_initiation_client_data", dynamic_variables: vars };
 }
 

@@ -27,7 +27,7 @@ const hook = (path: string, q: Record<string, string>) => `${env.PUBLIC_BASE_URL
 const hm = (tz: string, d = new Date()) => new Intl.DateTimeFormat("en-IN", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(d);
 
 export const KIND_TITLE: Record<BridgeKind, string> = {
-  connect: "Family line", join_live: "Joining Amma's call", emergency: "Emergency ring-all", parivaar: "Sunday family call", kahani: "Dadi ki Kahani",
+  connect: "Family line", join_live: "Joining Amma's call", emergency: "Emergency ring-all", parivaar: "Sunday family call", kahani: "Dadi ki Kahani", shop: "Talking to her shop",
 };
 
 // ---------------------------------------------------------------- legs
@@ -52,6 +52,8 @@ const memberWho = (m: Member) => ({ name: m.name, relation: m.relation, memberId
 async function phoneOf(b: Bridge, leg: BridgeLeg): Promise<string | undefined> {
   const repo = getRepo();
   if (leg.role === "elder") return (await repo.getElder(b.elderId))?.phone;
+  // A shop leg dials the saved vendor number from the repo: no tool ever passes a phone number in.
+  if (leg.role === "vendor") return leg.vendorId ? (await repo.getVendor(b.familyId, leg.vendorId))?.phone : undefined;
   return (await repo.listMembers(b.familyId)).find((m) => m.memberId === leg.memberId)?.phone;
 }
 
@@ -169,6 +171,39 @@ export async function joinLiveCall(elder: Elder, memberId: string, by: string, r
   };
   if (delayMs > 0) scheduleAt(`join-${b.bridgeId}`, new Date(Date.now() + delayMs), move); else await move();
   return save(b, `📞 ${m.name} is joining ${elder.preferredName}'s live call`);
+}
+
+/**
+ * "Dukaan wale se baat karao": during her call with Saathi, Amma asks to talk to one of her SAVED shops
+ * herself. Her live call moves into a conference and the shop is rung with a one-line intro
+ * ("KaiseHo connecting you to your customer Lakshmi Amma"). Saathi steps out. Only saved shops, only
+ * while she is on the call, and the shop has to pick up to hear anything about her.
+ */
+export async function connectShop(elder: Elder, vendorId: string, by: string, reason = "she wants to talk to the shop", delayMs = 0): Promise<Bridge> {
+  const repo = getRepo();
+  const v = await repo.getVendor(elder.familyId, vendorId);
+  if (!v || !v.elderIds.includes(elder.elderId)) throw new ToolRejected("that shop isn't saved for her", "KaiseHo only connects her to shops the family saved");
+  if (v.optedOut) throw new ToolRejected(`${v.name} asked not to get calls from KaiseHo`, "tell her the family will call them");
+  const call = (await repo.listCalls(elder.elderId)).find((c) => (c.status === "in_progress" || c.status === "ringing") && c.callSid);
+  if (!call) throw new ToolRejected(`KaiseHo isn't on a call with ${elder.preferredName} right now`);
+  const shopName = v.name.replace(/\s*\(.*\)\s*$/, "");
+  const amma = legFor(elderWho(elder), "elder");
+  const shop: BridgeLeg = { ...legFor({ name: shopName, relation: "shop", phone: v.phone }, "vendor"), vendorId: v.vendorId };
+  const b = await newBridge(elder, "shop", by, reason, [amma, shop]);
+  amma.callSid = call.callSid; amma.status = "answered";
+  const customer = `${elder.name}${elder.gender === "female" ? " Amma" : elder.gender === "male" ? " ji" : ""}`;
+  const move = async () => {
+    const fresh = (await repo.getBridge(b.bridgeId))!;
+    const ok = await redirectCall(call.callSid!, conferenceTwiml({ name: fresh.conference, intro: await line(`${elder.preferredName}, connecting you to ${shopName}. Please hold.`), endOnExit: true, statusCallback: hook("conf", { b: fresh.bridgeId }) }));
+    const leg = fresh.legs.find((l) => l.role === "elder")!;
+    if (!ok) leg.status = "failed";
+    if (fresh.mode === "simulated" || call.callSid!.startsWith("SIM")) leg.status = "joined";
+    const shopLeg = fresh.legs.find((l) => l.role === "vendor")!;
+    await dial(fresh, shopLeg, conferenceTwiml({ name: fresh.conference, intro: await line(`Hello, this is KaiseHo, an AI assistant. Your customer ${customer} would like to speak with you. Connecting you now.`), endOnExit: false, statusCallback: hook("conf", { b: fresh.bridgeId }) }));
+    await save(fresh, `🏪 ${elder.preferredName} is being connected to ${shopName}`);
+  };
+  if (delayMs > 0) scheduleAt(`shop-${b.bridgeId}`, new Date(Date.now() + delayMs), move); else await move();
+  return save(b, `🏪 Connecting ${elder.preferredName} to ${shopName}`);
 }
 
 /** Sunday family call or Dadi ki Kahani: everyone rings at once, each hears a short personal intro. */
@@ -368,10 +403,10 @@ const LEG_TEXT: Record<LegStatus, string> = {
   queued: "waiting", ringing: "ringing…", answered: "picked up", joined: "on the call", pressed1: "going to her 🏃", pressed2: "talking to her",
   declined: "declined", no_answer: "no answer", busy: "busy", failed: "couldn't connect", left: "hung up", completed: "done", cancelled: "stopped",
 };
-const ROLE_ICON: Record<BridgeLeg["role"], string> = { elder: "👵", family: "👤", neighbour: "🏘️", grandchild: "🧒", hospital: "🏥" };
+const ROLE_ICON: Record<BridgeLeg["role"], string> = { elder: "👵", family: "👤", neighbour: "🏘️", grandchild: "🧒", hospital: "🏥", vendor: "🏪" };
 
 export function bridgeCard(b: Bridge, elder: Elder): { html: string; buttons: InlineButton[][] } {
-  const icon = { connect: "🤝", join_live: "📞", emergency: "🚨", parivaar: "👨‍👩‍👧", kahani: "📖" }[b.kind];
+  const icon = { connect: "🤝", join_live: "📞", emergency: "🚨", parivaar: "👨‍👩‍👧", kahani: "📖", shop: "🏪" }[b.kind];
   const head = b.kind === "emergency" ? (b.claimedBy ? `${b.claimedBy} is going to ${elder.preferredName}` : `Calling everyone for ${elder.preferredName}`)
     : b.kind === "kahani" ? `Story time: ${elder.preferredName} + ${b.legs.filter((l) => l.role === "grandchild").map((l) => l.who).join(", ")}`
     : b.kind === "parivaar" ? `Family call with ${elder.preferredName}`

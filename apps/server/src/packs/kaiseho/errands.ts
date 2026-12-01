@@ -1,4 +1,4 @@
-import type { Elder, Errand, ErrandItem, ErrandStatus, Lang, NeedCategory, Vendor, VendorKind, VendorRequest } from "@kaiseho/shared";
+import type { Elder, Errand, ErrandItem, ErrandOptions, ErrandStatus, Lang, Member, NeedCategory, Vendor, VendorKind, VendorRequest } from "@kaiseho/shared";
 import { writeAudit } from "../../control/audit";
 import { redactPII } from "../../control/redact";
 import { ToolRejected } from "../../control/tiers";
@@ -78,7 +78,7 @@ export async function addVendor(elder: Elder, input: { name: string; kind: Vendo
   const v: Vendor = {
     familyId: elder.familyId, vendorId: newId("vnd"), elderIds: [elder.elderId], name: input.name.trim().slice(0, 60), kind: input.kind,
     phone: input.phone.replace(/[\s-]/g, ""), language: input.language ?? elder.primaryLanguage, hours: input.hours, customerRef: ref?.slice(0, 24) || undefined,
-    notes: input.notes ? redactPII(input.notes).slice(0, 120) : undefined, addedBy: by, createdAt: nowIso(), updatedAt: nowIso(),
+    notes: input.notes ? redactPII(input.notes).slice(0, 300) : undefined, addedBy: by, createdAt: nowIso(), updatedAt: nowIso(),
   };
   await getRepo().putVendor(v);
   await writeAudit({ elderId: elder.elderId, actor: by, tool: "errand.add_vendor", tier: "T2", args: { name: v.name, kind: v.kind }, resultSummary: `🏪 Saved shop: ${v.name}`, ok: true });
@@ -86,7 +86,7 @@ export async function addVendor(elder: Elder, input: { name: string; kind: Vendo
   return v;
 }
 
-export async function updateVendor(elder: Elder, vendorId: string, patch: Partial<Pick<Vendor, "standing" | "hours" | "optedOut" | "notes" | "language" | "name">>): Promise<Vendor> {
+export async function updateVendor(elder: Elder, vendorId: string, patch: Partial<Pick<Vendor, "standing" | "hours" | "optedOut" | "notes" | "language" | "name" | "ivr" | "learned">>): Promise<Vendor> {
   const repo = getRepo();
   const v = await repo.getVendor(elder.familyId, vendorId);
   if (!v || !v.elderIds.includes(elder.elderId)) throw Object.assign(new ToolRejected("unknown shop"), { status: 404 });
@@ -159,36 +159,102 @@ function intentGoal(e: Errand): string {
   }
 }
 
-function openingLine(e: Errand, elder: Elder, v: Vendor): string {
-  const who = shopName(elder);
-  const ask = e.intent === "ask" ? `Could I ask you something, please?` : e.kind === "gas" ? "I'd like to book a gas cylinder refill, please." : e.kind === "repair" ? "I'd like to book a repair visit, please." : "I'd like to place an order for home delivery, please.";
-  if (v.language === "hi") {
-    const askHi = e.intent === "ask" ? "एक बात पूछनी थी।" : e.kind === "gas" ? "एक गैस सिलेंडर बुक करना है।" : e.kind === "repair" ? "घर पर एक रिपेयर का काम है।" : "घर पर कुछ सामान मंगवाना है।";
-    return `नमस्ते! मैं KaiseHo का AI सहायक हूँ, ${who} जी की तरफ़ से बात कर रहा हूँ, ${addressShort(elder)} से। ${askHi}`;
-  }
-  return `Namaskara! I'm an AI assistant from KaiseHo, calling for ${who} at ${addressShort(elder)}. ${ask}`;
+/**
+ * The first thing the shop hears: who is calling (an AI, from KaiseHo) and a check that this IS the
+ * shop. Her name, address and the order come only after they confirm (see the errands prompt), so a
+ * wrong number never hears anything about her.
+ */
+export function openingLine(_e: Errand, _elder: Elder, v: Vendor): string {
+  const shop = short(v);
+  if (v.language === "hi") return `नमस्ते! मैं KaiseHo की तरफ़ से एक AI सहायक बोल रहा हूँ। क्या यह ${shop} है?`;
+  // Kannada shops: a Kannada greeting, then clear English (the agent switches the moment they reply in Kannada).
+  if (v.language === "kn") return `Namaskara! This is an AI assistant calling from KaiseHo. Am I speaking with ${shop}?`;
+  return `Hello! This is an AI assistant calling from KaiseHo. Am I speaking with ${shop}?`;
 }
 
-export function buildDisclosure(e: Errand, elder: Elder, v: Vendor, lastPrice?: number, today = localDate(elder.tz)): { vars: Record<string, string>; disclosed: string[] } {
+/** What she's calling about, said right after the shop confirms who they are. */
+function introLine(e: Errand, elder: Elder, v: Vendor): string {
+  const who = shopName(elder);
+  const ask = e.intent === "ask" ? "I'd like to ask you something, please." : e.kind === "gas" ? "I'd like to book a gas cylinder refill, please." : e.kind === "repair" ? "I'd like to book a repair visit, please." : "I'd like to place an order for home delivery, please.";
+  if (v.language === "hi") {
+    const askHi = e.intent === "ask" ? "एक बात पूछनी थी।" : e.kind === "gas" ? "एक गैस सिलेंडर बुक करना है।" : e.kind === "repair" ? "घर पर एक रिपेयर का काम है।" : "घर पर कुछ सामान मंगवाना है।";
+    return `मैं ${who} जी की तरफ़ से बात कर रहा हूँ, ${addressShort(elder)} से। ${askHi}`;
+  }
+  return `I'm calling for ${who} at ${addressShort(elder)}. ${ask}`;
+}
+
+/** Everything the shop agent knows about this shop: the family's note plus what it learned on earlier calls. */
+export function shopNotes(v: Vendor): string {
+  const bits: string[] = [];
+  if (v.notes) bits.push(v.notes);
+  if (v.learned?.contactName) bits.push(`The person who usually answers: ${v.learned.contactName}`);
+  for (const f of (v.learned?.facts ?? []).slice(-5)) bits.push(f.text);
+  return bits.length ? bits.join(" · ") : "none";
+}
+
+const memberName = (members: Member[], id?: string) => members.find((m) => m.memberId === id);
+
+export function buildDisclosure(e: Errand, elder: Elder, v: Vendor, lastPrice?: number, today = localDate(elder.tz), ctx: { members?: Member[]; firstTime?: boolean } = {}): { vars: Record<string, string>; disclosed: string[] } {
+  const members = ctx.members ?? [];
+  const o: ErrandOptions = e.options ?? {};
+  const handoff = memberName(members, o.connectMemberId);
+  const share = memberName(members, o.shareMemberId);
   const disclosed = [`Name: ${shopName(elder)}`, `Address: ${addressShort(elder)}`, e.intent === "ask" ? `Question: ${itemsText(e)}` : `Order: ${itemsText(e)}`];
   if (v.customerRef && e.kind === "gas") disclosed.push(`Consumer no. ${maskRef(v.customerRef)}`);
   if (e.intent === "order") disclosed.push(`Payment: ${e.payment === "cash_on_delivery" ? "cash on delivery" : "family pays the shop"}`);
+  if (e.instructions) disclosed.push(`Family's note: ${e.instructions}`);
+  if (share?.phone) disclosed.push(`${share.name}'s phone, for delivery (the family allowed it)`);
+  const goalExtras = [o.earliest ? "Ask for the earliest slot they have." : "", o.askName ? "Ask the name of the person you're speaking to, politely, for next time." : ""].filter(Boolean).join(" ");
   return {
     disclosed,
     vars: {
       errand_id: e.errandId, elder_id: elder.elderId, elder_name: shopName(elder), address_short: addressShort(elder),
-      vendor_name: v.name, kind: KIND_LABEL[v.kind].toLowerCase(), intent: e.intent, intent_goal: intentGoal(e),
+      vendor_name: v.name, shop_short: short(v), kind: KIND_LABEL[v.kind].toLowerCase(), intent: e.intent, intent_goal: [intentGoal(e), goalExtras].filter(Boolean).join(" "),
       items_text: e.intent === "order" ? itemsText(e) : "none", question: e.question ?? "none",
       preferred_window: e.preferredWindow ?? "whenever suits them, ideally within a day or two",
       customer_ref: v.customerRef && e.kind === "gas" ? v.customerRef : "none",
       payment_text: e.intent === "order" ? PAYMENT_TEXT[e.payment] : "none",
-      contact_text: "Do not give out any phone number. If they need one, say the family will call them back.",
+      contact_text: share?.phone
+        ? `If they need a number to call before coming, give ${share.name}'s number (${share.relation}): ${share.phone}. Say it slowly, in pairs of digits, and repeat it once. Give no other number.`
+        : "Do not give out any phone number. If they need one, say the family will call them back.",
       last_price_text: lastPrice ? `about ₹${lastPrice}` : "unknown",
       today_local: new Intl.DateTimeFormat("en-IN", { timeZone: elder.tz, weekday: "long", day: "numeric", month: "long" }).format(localToUtc(`${today}T12:00:00`, elder.tz)),
       today_iso: today,
       first_line: openingLine(e, elder, v),
+      intro_line: introLine(e, elder, v),
+      first_time: ctx.firstTime ? "yes" : "no",
+      shop_notes: shopNotes(v),
+      ivr_hint: v.ivr ?? "none",
+      family_instructions: e.instructions ?? "none",
+      price_limit: o.maxPrice ? `₹${o.maxPrice}` : "none",
+      handoff_name: handoff?.phone ? `${handoff.name} (${handoff.relation})` : "none",
+      handoff_phone: handoff?.phone ?? "none",
     },
   };
+}
+
+// ---------------------------------------------------------------- shop memory
+
+/**
+ * The errands agent writes down what it learns ("ask for Ramesh", "deliveries only after 11",
+ * "press 2 for bookings") so the next call is smarter. Redacted, capped, de-duplicated.
+ */
+export async function noteShopFact(elder: Elder, errandId: string, input: { contactName?: string; fact?: string; ivr?: string }): Promise<Vendor> {
+  const repo = getRepo();
+  const e = await callingErrand(elder, errandId);
+  const v = await repo.getVendor(elder.familyId, e.vendorId);
+  if (!v) throw new ToolRejected("that shop isn't saved any more");
+  const learned = v.learned ?? { facts: [] };
+  const name = input.contactName ? clean(input.contactName).replace(/[^\p{L}\s.'-]/gu, "").trim().slice(0, 30) : "";
+  if (name.length >= 2) learned.contactName = name;
+  const fact = input.fact ? clean(input.fact).replace(/\s+/g, " ").trim().slice(0, 120) : "";
+  if (fact.length >= 4 && !learned.facts.some((f) => f.text.toLowerCase() === fact.toLowerCase())) learned.facts = [...learned.facts, { text: fact, at: nowIso() }].slice(-8);
+  if (input.ivr) v.ivr = clean(input.ivr).slice(0, 120);
+  v.learned = learned;
+  v.updatedAt = nowIso();
+  await repo.putVendor(v);
+  emit("errand.updated", elder.familyId, { errandId, label: `🧠 KaiseHo learned about ${short(v)}: ${[name && `ask for ${name}`, fact, input.ivr && "phone menu path"].filter(Boolean).join(" · ")}` }, elder.elderId);
+  return v;
 }
 
 // ---------------------------------------------------------------- price watch
@@ -351,6 +417,24 @@ export interface CreateErrandInput {
   noDial?: boolean;
   /** UTC ISO: don't call the shop before this (she asked for a time). */
   callAfter?: string;
+  /** The family's (or her) own words for the shop agent. */
+  instructions?: string;
+  options?: ErrandOptions;
+}
+
+/** Family instructions: her privacy rules still apply (no OTPs, account numbers, Aadhaar…). */
+const cleanInstructions = (t?: string) => (t ? clean(t).replace(/\s+/g, " ").trim().slice(0, 500) || undefined : undefined);
+
+async function cleanOptions(elder: Elder, o?: ErrandOptions): Promise<ErrandOptions | undefined> {
+  if (!o) return undefined;
+  const members = await getRepo().listMembers(elder.familyId);
+  const withPhone = (id?: string) => (id && members.some((m) => m.memberId === id && m.phone) ? id : undefined);
+  const out: ErrandOptions = {
+    connectMemberId: withPhone(o.connectMemberId), shareMemberId: withPhone(o.shareMemberId),
+    maxPrice: o.maxPrice && o.maxPrice > 0 ? Math.min(200000, Math.round(o.maxPrice)) : undefined,
+    earliest: o.earliest || undefined, askName: o.askName || undefined,
+  };
+  return Object.values(out).some((x) => x !== undefined) ? out : undefined;
 }
 
 export async function createErrand(elder: Elder, input: CreateErrandInput): Promise<{ errand: Errand; merged: boolean }> {
@@ -372,6 +456,10 @@ export async function createErrand(elder: Elder, input: CreateErrandInput): Prom
     waiting.needIds = [...new Set([...(waiting.needIds ?? []), ...(input.needIds ?? [])])];
     waiting.disclosed = buildDisclosure(waiting, elder, v).disclosed;
     await save(waiting, elder, `${KIND_ICON[v.kind]} Added to the ${short(v)} order: ${items.map((i) => i.name).join(", ")}`);
+    const extra = cleanInstructions(input.instructions);
+    if (extra) waiting.instructions = cleanInstructions([waiting.instructions, extra].filter(Boolean).join(" · "));
+    const opts = await cleanOptions(elder, input.options);
+    if (opts) waiting.options = { ...waiting.options, ...opts };
     // A family member asking for the same shop IS a yes for the order already waiting on one.
     if (waiting.status === "awaiting_approval" && isHuman(input.requestedBy)) return { errand: await approveErrand(elder, waiting.errandId, input.byName ?? input.requestedBy, input.requestedBy), merged: true };
     await refreshErrandCards(waiting, elder);
@@ -383,6 +471,8 @@ export async function createErrand(elder: Elder, input: CreateErrandInput): Prom
     items: input.intent === "order" ? items : [], question: input.intent === "ask" ? question : undefined, preferredWindow: input.preferredWindow ? redactPII(input.preferredWindow).slice(0, 60) : undefined,
     payment: input.payment ?? "cash_on_delivery", requestedBy: input.requestedBy, status: "awaiting_approval", attempts: [], disclosed: [], createdAt: nowIso(), updatedAt: nowIso(),
     callAfter: input.callAfter,
+    instructions: cleanInstructions(input.instructions),
+    options: await cleanOptions(elder, input.options),
   };
 
   // Link it to her household list (or add it there, so every sibling sees it).
@@ -491,7 +581,9 @@ export async function dialErrand(elderId: string, errandId: string, opts: { simu
   if (!isOpenAt(v, elder.tz)) { await queue(e, elder); return e; }
 
   const past = await pastPrices(elder, e);
-  const { vars, disclosed } = buildDisclosure(e, elder, v, past[0]);
+  const members = await repo.listMembers(elder.familyId);
+  const firstTime = !(await repo.listErrands(elder.elderId)).some((x) => x.vendorId === v.vendorId && x.errandId !== e.errandId && (x.status === "booked" || x.status === "delivered" || x.status === "answered"));
+  const { vars, disclosed } = buildDisclosure(e, elder, v, past[0], undefined, { members, firstTime });
   const live = Boolean(elevenLabsReady(env.ELEVENLABS_ERRAND_AGENT_ID) && !isPlaceholderPhone(v.phone) && !opts.simulated);
   e.status = "calling";
   e.callMode = live ? "live" : "simulated";

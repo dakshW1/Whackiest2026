@@ -25,7 +25,7 @@ interface LineData {
 
 const KIND: Record<Bridge["kind"], { label: string }> = {
   connect: { label: "Family line" }, join_live: { label: "Joined her call" }, emergency: { label: "Emergency ring-all" },
-  parivaar: { label: "Family call" }, kahani: { label: "Dadi ki Kahani" },
+  parivaar: { label: "Family call" }, kahani: { label: "Dadi ki Kahani" }, shop: { label: "Talking to her shop" },
 };
 const LEG: Record<BridgeLeg["status"], { text: string; tone: string }> = {
   queued: { text: "waiting", tone: "bg-ink/20" }, ringing: { text: "ringing…", tone: "bg-saffron animate-pulse" }, answered: { text: "picked up", tone: "bg-forest" },

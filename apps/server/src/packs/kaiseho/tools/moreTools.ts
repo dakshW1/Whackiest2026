@@ -442,6 +442,7 @@ const errandShape = {
   items: z.array(z.object({ name: z.string().min(2).max(60), qty: z.string().max(20).optional() })).max(8).optional().describe("What she needs (gas: can be empty)"),
   preferred_window: z.string().max(60).optional().describe("When she'd like it done, in her words, e.g. 'today', 'tomorrow morning'"),
   call_at: z.string().max(20).optional().describe("If she asked for the shop to be called at a time: '15:15', '3:15 pm', or 'after this call'"),
+  instructions: z.string().max(300).optional().describe("Anything she wants the shop told, in English: 'come after 4 PM, ring the bell twice', 'the 5 kg cylinder, not 14 kg', 'ask for Ramesh'"),
   elder_consented: z.boolean().describe("true only after she said yes to KaiseHo calling the shop"),
 };
 export const request_errand: AgentTool<typeof errandShape> = {
@@ -456,7 +457,7 @@ export const request_errand: AgentTool<typeof errandShape> = {
       const at = a.call_at ? parseWhen(a.call_at, elder) : undefined;
       const items = a.items?.length ? a.items : a.what ? [{ name: a.what.slice(0, 60) }] : undefined;
       const window = a.preferred_window ?? (at ? `call at ${new Intl.DateTimeFormat("en-IN", { timeZone: elder.tz, hour: "numeric", minute: "2-digit" }).format(at)}` : undefined);
-      const { errand: e } = await createErrand(elder, { kind: a.kind, intent: "order", items, preferredWindow: window, callAfter: at?.toISOString(), requestedBy: "elder" });
+      const { errand: e } = await createErrand(elder, { kind: a.kind, intent: "order", items, preferredWindow: window, callAfter: at?.toISOString(), requestedBy: "elder", instructions: a.instructions ? `She said: ${a.instructions}` : undefined });
       const primary = (await getRepo().listMembers(elder.familyId)).find((m) => m.role === "primary")?.name ?? "the family";
       const when = at ? ` at ${new Intl.DateTimeFormat("en-IN", { timeZone: elder.tz, hour: "numeric", minute: "2-digit" }).format(at)}` : "";
       return { ok: true, shop: e.vendorName, status: e.status, say: e.status === "needs_family" ? `Tell her ${primary} will call the shop for her.` : e.status === "awaiting_approval" ? `Tell her: ${primary} has been sent a message to approve it, and as soon as he does, KaiseHo will call ${e.vendorName}${when}. She'll hear the result in her next call.` : `Tell her KaiseHo will call ${e.vendorName}${when} and tell her what they said.` };

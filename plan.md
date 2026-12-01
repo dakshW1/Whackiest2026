@@ -1047,6 +1047,16 @@ Spec and demo script: [`docs/agent-team.md`](docs/agent-team.md).
 
 ✅ Acceptance: Amma says her arm feels weak → Saathi hands to Sehat Didi (new voice) → stroke check → every family phone rings at once → Priya presses 1, the others stop → Ravi presses 2 and is talking to Amma; all of it live on `/app/line` and Telegram.
 
+### Phase 13: Smarter agents (built)
+- **Two real call styles.** Clear & quick (~2 min, voice 1.06×, no fillers, every question asked) vs Warm & unhurried (~5 min, voice 0.9×, pauses, follows her stories), both respectful in every language. The style reaches the call as a prompt guide plus per-call ElevenLabs overrides: speed, stability, time cap. See `apps/server/src/packs/kaiseho/callStyle.ts`.
+- **Shop agent confirms the shop first.** "This is an AI assistant from KaiseHo. Am I speaking with <shop>?"; her name and address only after a yes.
+- **Family instructions** (500 characters) and per-errand options: put the shop through to a family member, price limit, earliest slot, ask their name, share a number for delivery.
+- **Shop memory** (`note_shop_fact`): who answers, hours, phone-menu path.
+- **connect_shop:** Amma talks to her shop herself.
+- What comes next: [`docs/roadmap.md`](docs/roadmap.md).
+
+✅ Acceptance: switch Amma to Warm in the app → the next call is slower and chattier with a 9-minute cap → a gas errand with "the 5 kg cylinder" + "connect to Ravi" → the shop is asked "Am I speaking with Chamundi Gas Agency?" first → the shop asks about advance payment → the call is put through to Ravi.
+
 ### Phase 11: Automations (built in; n8n-ready)
 Spec, workflows W1–W8, build order (N0–N9, about 9 h), tests and demo script: [`docs/n8n.md`](docs/n8n.md).
 
@@ -1221,6 +1231,7 @@ Judges love real numbers. Build the sets small but honest, and show the table on
 - **Hands:** Act mode (calls clinics, pharmacies, service providers) → browser hands for sites without APIs (with family approval).
 - **More packs:** YojanaCall (welfare schemes by phone), KhataBol (shop credit book by voice), PaisaWapas (failed-transaction refunds), post-discharge hospital follow-ups.
 - **Unit economics:** see [Section 25](#25-cost-and-feasibility).
+- **The detailed product roadmap** (Badlav early warning, WhatsApp + Awaaz voice notes, Hospital Mode, medicine safety net, Local Circle, Munshi v2, Chaupal, Adaptive Saathi, Legacy, and how each sells): [`docs/roadmap.md`](docs/roadmap.md).
 
 ---
 

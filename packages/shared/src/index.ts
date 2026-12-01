@@ -418,6 +418,10 @@ export interface Vendor {
   /** e.g. the LPG consumer number. Told ONLY to this vendor, masked (••4411) everywhere else. */
   customerRef?: string;
   notes?: string; // "ask for Ramesh"
+  /** Phone-menu path for shops with an IVR, e.g. "press 1 for refill, then say the consumer number". */
+  ivr?: string;
+  /** What the errands agent learned on its calls (the person at the counter, hours, delivery area…), used on the next call. */
+  learned?: { contactName?: string; facts: { text: string; at: string }[] };
   /** The family's standing OK for routine errands (e.g. a monthly medicine refill). */
   standing?: { autoApprove: boolean; maxPerMonth: number };
   /** The shop asked not to be called by an AI: errands become manual cards for the family. */
@@ -428,6 +432,18 @@ export interface Vendor {
 }
 
 export type ErrandIntent = "order" | "ask";
+export interface ErrandOptions {
+  /** If the shop needs a person (payment, a choice, directions), transfer the call to this family member. */
+  connectMemberId?: string;
+  /** Don't confirm above this price (rupees): the family decides. */
+  maxPrice?: number;
+  /** Ask for the earliest slot they have. */
+  earliest?: boolean;
+  /** The shop may have this family member's number to call before delivery. */
+  shareMemberId?: string;
+  /** Ask the name of the person on the phone, for next time. */
+  askName?: boolean;
+}
 export type ErrandStatus =
   | "awaiting_approval" | "queued" | "calling"
   | "booked" | "answered" | "callback" | "unavailable" | "needs_family"
@@ -468,6 +484,10 @@ export interface Errand {
     substituteOffered?: string;
     vendorRequests?: { kind: VendorRequest; detail?: string }[];
   };
+  /** The family's own words for the shop agent (up to 500 characters), e.g. "ask for the 5 kg cylinder, not 14". */
+  instructions?: string;
+  /** Things the agent may do on this call, each switched on by the family. */
+  options?: ErrandOptions;
   /** Exactly what KaiseHo told the shop (shown on cards, kept for the audit). */
   disclosed: string[];
   priceFlag?: string;
@@ -585,14 +605,15 @@ export interface FamilyBrief {
 }
 
 // ---------- Family line (Setu): live bridges, group calls, emergency ring-all ----------
-export type BridgeKind = "connect" | "join_live" | "emergency" | "parivaar" | "kahani";
+export type BridgeKind = "connect" | "join_live" | "emergency" | "parivaar" | "kahani" | "shop";
 export type LegStatus = "queued" | "ringing" | "answered" | "joined" | "pressed1" | "pressed2" | "declined" | "no_answer" | "busy" | "failed" | "left" | "completed" | "cancelled";
 export interface BridgeLeg {
   legId: string;
   who: string;
   relation: string;
-  role: "elder" | "family" | "neighbour" | "grandchild" | "hospital";
+  role: "elder" | "family" | "neighbour" | "grandchild" | "hospital" | "vendor";
   memberId?: string;
+  vendorId?: string;
   phoneMasked: string;
   callSid?: string;
   status: LegStatus;

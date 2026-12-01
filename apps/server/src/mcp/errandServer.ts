@@ -3,7 +3,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { z } from "zod";
 import { runTool, type ToolSpec } from "../control/tiers";
 import {
-  callingErrand, recordAnswered, recordBooked, recordCallback, recordOptOut, recordUnavailable, recordVendorRequest, recordWrongNumber,
+  callingErrand, noteShopFact, recordAnswered, recordBooked, recordCallback, recordOptOut, recordUnavailable, recordVendorRequest, recordWrongNumber,
 } from "../packs/kaiseho/errands";
 
 /**
@@ -65,6 +65,20 @@ export const ERRAND_DOOR_TOOLS = {
       },
     },
   }),
+  note_shop_fact: t({
+    description: "Write down something useful about THIS shop for next time: the name of the person who answered, their hours or delivery area, a phone-menu path (e.g. 'press 2 for refill booking'), how long delivery takes. Not about the customer. Use it before your finishing tool; it doesn't end anything.",
+    shape: {
+      ...base,
+      contact_name: z.string().max(30).optional().describe("The name of the person you spoke to, if they said it"),
+      fact: z.string().max(120).optional().describe("One short fact about the shop, in English, e.g. 'Delivers only after 11 AM'"),
+      ivr: z.string().max(120).optional().describe("The phone-menu keys that reached a person, e.g. 'press 1, then 2'"),
+    },
+    spec: {
+      name: "note_shop_fact", tier: "T1",
+      label: (a) => `🧠 Learned about the shop: ${[a.contact_name && `ask for ${a.contact_name}`, a.fact, a.ivr && `menu: ${a.ivr}`].filter(Boolean).join(" · ").slice(0, 80)}`,
+      run: async (a, { elder }) => { await noteShopFact(elder, a.errand_id, { contactName: a.contact_name, fact: a.fact, ivr: a.ivr }); return { ok: true, say: "Noted. Carry on." }; },
+    },
+  }),
   report_wrong_number: t({
     description: "This isn't the shop.",
     shape: { ...base },
@@ -79,7 +93,7 @@ export const ERRAND_DOOR_TOOLS = {
 
 function build(): McpServer {
   const server = new McpServer({ name: "kaiseho-errand", version: "0.1.0" }, {
-    instructions: "Tools for ONE errand call to a local shop on behalf of an elderly customer. Use exactly one finishing tool (confirm_order, answer_question, report_callback, report_unavailable, report_wrong_number or report_opt_out), once, before ending the call. note_vendor_request may be used before it.",
+    instructions: "Tools for ONE errand call to a local shop on behalf of an elderly customer. Use exactly one finishing tool (confirm_order, answer_question, report_callback, report_unavailable, report_wrong_number or report_opt_out), once, before ending the call. note_vendor_request and note_shop_fact may be used before it.",
   });
   for (const tool of Object.values(ERRAND_DOOR_TOOLS)) {
     server.registerTool(tool.spec.name, { description: tool.description, inputSchema: tool.shape },

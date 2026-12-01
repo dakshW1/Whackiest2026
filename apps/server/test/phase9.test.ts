@@ -66,7 +66,7 @@ describe("her story book", () => {
   it("lands in the call context", async () => {
     const ctx = await buildContext(await elder(), "daily", "call_x");
     expect(ctx.story_prompt).toMatch(/ask_first_film/);
-    expect(ctx.voice_style).toMatch(/^PRECISE/); // the default: short, task-first calls
+    expect(ctx.voice_style).toMatch(/^CLEAR & QUICK/); // the default: short, task-first calls
   });
 });
 
@@ -102,7 +102,7 @@ describe("call style", () => {
   it("she can ask for short calls by voice; family can set it from Claude", async () => {
     await agent("update_call_preferences", { action: "style_clear" });
     expect((await elder()).voiceStyle).toBe("clear");
-    expect((await buildContext(await elder(), "daily", "c")).voice_style).toMatch(/^PRECISE/);
+    expect((await buildContext(await elder(), "daily", "c")).voice_style).toMatch(/^CLEAR & QUICK/);
     await family("set_call_style", { style: "warm" });
     expect((await elder()).voiceStyle).toBe("warm");
   });

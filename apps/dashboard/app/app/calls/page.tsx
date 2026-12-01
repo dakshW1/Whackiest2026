@@ -72,13 +72,17 @@ export default function CallsPage() {
       <div className="stagger grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi label="Calls answered · 14 days" icon={PhoneCall} tone="c1" value={m.answered ?? "—"} unit="%" foot={`${m.done.length} of ${m.daily.length} daily calls`}
           chart={<div className="w-[104px]"><MiniBars data={m.days.slice(-7).map((d) => d.calls)} color={C.c1} height={36} /></div>} />
-        <Kpi label="Average call" icon={Clock3} tone="c2" value={m.avgMin !== null ? m.avgMin.toFixed(1) : "—"} unit="min" foot="warm style: 3–5 min"
+        <Kpi label="Average call" icon={Clock3} tone="c2" value={m.avgMin !== null ? m.avgMin.toFixed(1) : "—"} unit="min" foot="clear ≈ 2 min · warm ≈ 5 min"
           chart={<Sparkline data={m.days.map((d) => d.minutes)} color={C.c2} width={110} />} />
         <Kpi label="Mood on calls" icon={Smile} tone="c3" value={m.moods.length ? (m.moods.reduce((a, b) => a + b, 0) / m.moods.length).toFixed(1) : "—"} unit="/5" foot={`${m.moods.length} calls with a mood`}
           chart={<Sparkline data={m.days.map((d) => d.mood)} domain={[1, 5]} color={C.c3} width={110} />} />
         <Kpi label="Calls in" icon={PhoneIncoming} tone="c4" value={m.inbound.length} foot="she or family rang KaiseHo" />
       </div>
 
+      <div className="grid gap-5 lg:grid-cols-12">
+        <div className="lg:col-span-7"><CallStyleCard elderId={elderId} name={n} /></div>
+        <div className="lg:col-span-5"><ScheduleCard elderId={elderId} name={n} /></div>
+      </div>
       <div className="grid gap-5 lg:grid-cols-12">
         <Card className="lg:col-span-8">
           <CardHeader icon={Clock3} tone="teal" kicker="Daily calls · last 14 days" title="How long she talked, and how she sounded" />
@@ -107,10 +111,6 @@ export default function CallsPage() {
       <div className="grid gap-5 lg:grid-cols-12">
         <div className="lg:col-span-8"><CallTimeline elderId={elderId} name={n} /></div>
         <div className="lg:col-span-4"><DigestCard elderId={elderId} name={n} /></div>
-      </div>
-      <div className="grid gap-5 lg:grid-cols-12">
-        <div className="lg:col-span-7"><CallStyleCard elderId={elderId} name={n} /></div>
-        <div className="lg:col-span-5"><ScheduleCard elderId={elderId} name={n} /></div>
       </div>
     </div>
   );

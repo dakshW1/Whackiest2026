@@ -16,6 +16,7 @@ import { familyPlansNote } from "./plans";
 import { billsNote } from "./bills";
 import { householdNote } from "./household";
 import { fastingNote, healthCheckNote, labNote } from "./careplus";
+import { CALL_STYLES, styleGuide, styleOf } from "./callStyle";
 
 /**
  * Context builder (plan.md Section 12.3): everything the agent needs, pushed as
@@ -109,9 +110,8 @@ export async function buildContext(
     occasions: reason === "reminder" || reason === "quicktest" ? "none" : await occasionsNote(elder, today),
     story_prompt: reason === "daily" || reason === "checkin" ? await storyPrompt(elder, today) : "none",
     brain_game: await gameNote(elder, reason, today),
-    voice_style: elder.voiceStyle === "warm"
-      ? "WARM: she enjoys chatting. Take your time, react with feeling, follow her stories; still get every task done."
-      : "PRECISE: short and to the point. One question at a time, no filler, no repeating what she said. Aim for 90 seconds unless something needs care.",
+    voice_style: styleGuide(elder, reason),
+    call_length: CALL_STYLES[styleOf(elder)].minutes,
     household_note: isDaily ? await householdNote(elder) : "none",
     fasting_note: reason === "reminder" ? "none" : await fastingNote(elder),
     lab_note: reason === "reminder" ? "none" : await labNote(elder),

@@ -17,6 +17,7 @@ export interface ShopView {
   vendorId: string; name: string; kind: VendorKind; phone: string; language: string; customerRef?: string; notes?: string;
   hours?: { open: string; close: string; closedDays: number[] }; standing?: { autoApprove: boolean; maxPerMonth: number }; optedOut?: boolean;
   openNow: boolean; lastErrand: { status: ErrandStatus; at: string } | null; prices: { at: string; price: number }[];
+  ivr?: string; learned?: { contactName?: string; facts: { text: string; at: string }[] };
 }
 export interface ErrandsData { errands: Errand[]; vendors: ShopView[]; stats: { month: number; done: number; waiting: number; needsYou: number; calls: number } }
 
@@ -127,6 +128,16 @@ export function ErrandCard({ e, elderId, shops, onDone }: { e: Errand; elderId: 
         </div>
       </div>
       <Steps e={e} />
+      {(e.instructions || e.options) && (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[12px]">
+          {e.instructions && <p className="w-full rounded-[10px] bg-paper-2 px-3 py-2 text-[12.5px] text-ink ring-1 ring-sand"><span className="font-semibold">Told the shop:</span> {e.instructions}</p>}
+          {e.options?.connectMemberId && <Badge tone="teal">can put the shop through to family</Badge>}
+          {e.options?.maxPrice && <Badge tone="warn">not above ₹{e.options.maxPrice}</Badge>}
+          {e.options?.earliest && <Badge tone="navy">earliest slot</Badge>}
+          {e.options?.askName && <Badge tone="navy">asks their name</Badge>}
+          {e.options?.shareMemberId && <Badge tone="rose">a family number for delivery</Badge>}
+        </div>
+      )}
 
       {o?.summary && e.status !== "awaiting_approval" && (
         <div className={cx("mt-3.5 rounded-2xl px-3.5 py-3 text-[13px] leading-relaxed ring-1", e.status === "booked" || e.status === "answered" || e.status === "delivered" ? "bg-forest-soft/60 ring-forest/20" : e.status === "needs_family" || e.status === "failed" || e.status === "unavailable" ? "bg-danger-soft/60 ring-danger/20" : "bg-ink/[0.03] ring-sand")}>
@@ -179,24 +190,43 @@ export function ErrandCard({ e, elderId, shops, onDone }: { e: Errand; elderId: 
 
 // ---------------------------------------------------------------- new errand
 
+type Member = { memberId: string; name: string; relation: string; role: string };
+const INSTRUCTION_IDEAS = ["Leave it with the watchman if she's resting", "Ring the bell twice, she's slow to the door", "No substitutes, exact brand only", "Ask for the bill with the delivery"];
+
 export function NewErrand({ elderId, shops, n, onDone }: { elderId: string; shops: ShopView[]; n: string; onDone: () => void }) {
   const usable = shops.filter((v) => !v.optedOut);
   const [vendorId, setVendorId] = useState<string>("");
   const [intent, setIntent] = useState<"order" | "ask">("order");
   const [text, setText] = useState("");
+  const [notes, setNotes] = useState("");
+  const [connect, setConnect] = useState(true);
+  const [earliest, setEarliest] = useState(false);
+  const [askName, setAskName] = useState(false);
+  const [share, setShare] = useState(false);
+  const [limit, setLimit] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { bump } = useLive();
+  const { data: overview } = useApi<{ members: Member[] }>("/family/overview");
+  const me = overview?.members.find((m) => m.role === "primary");
   const v = usable.find((x) => x.vendorId === vendorId) ?? usable[0];
   if (!usable.length) return null;
+  const shopShort = shortName(v.name);
   const submit = async () => {
     setErr(null); setBusy(true);
     try {
       const items = text.split(/,|\n/).map((x) => x.trim()).filter((x) => x.length >= 2).map((x) => { const m = x.match(/^(.*?)\s*[x×]\s*(\d+\s*\w*)$/i); return m ? { name: m[1], qty: m[2] } : { name: x }; });
-      await post(`/elders/${elderId}/errands`, intent === "ask" ? { vendorId: v.vendorId, intent, question: text.trim() } : { vendorId: v.vendorId, intent, items });
-      setText(""); onDone(); bump();
+      const options = { connectMemberId: connect ? me?.memberId : undefined, shareMemberId: share ? me?.memberId : undefined, earliest: earliest || undefined, askName: askName || undefined, maxPrice: Number(limit) > 0 ? Number(limit) : undefined };
+      const instructions = notes.trim() || undefined;
+      await post(`/elders/${elderId}/errands`, intent === "ask" ? { vendorId: v.vendorId, intent, question: text.trim(), instructions, options } : { vendorId: v.vendorId, intent, items, instructions, options });
+      setText(""); setNotes(""); setLimit(""); onDone(); bump();
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
+  const chip = (on: boolean, set: (b: boolean) => void, label: string) => (
+    <button type="button" onClick={() => set(!on)} aria-pressed={on} className={cx("inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-medium ring-1 transition", on ? "bg-ink text-cream ring-ink" : "bg-paper text-muted ring-sand-deep hover:text-ink")}>
+      <span className={cx("grid size-3.5 place-items-center rounded-full", on ? "bg-saffron text-on-saffron" : "ring-1 ring-sand-deep")}>{on && <Check className="size-2.5" strokeWidth={3.5} />}</span>{label}
+    </button>
+  );
   return (
     <Card tone="saffron">
       <CardHeader icon={PhoneOutgoing} tone="saffron" kicker="You ask, KaiseHo phones" title={`Send KaiseHo on an errand for ${n}`} />
@@ -210,13 +240,34 @@ export function NewErrand({ elderId, shops, n, onDone }: { elderId: string; shop
       <div className="mt-3 inline-flex rounded-full bg-ink/[0.05] p-1 ring-1 ring-sand">
         {(["order", "ask"] as const).map((k) => <button key={k} onClick={() => setIntent(k)} className={cx("rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition", intent === k ? "bg-paper text-ink shadow-sm ring-1 ring-sand" : "text-muted")}>{k === "order" ? "Order / book" : "Ask a question"}</button>)}
       </div>
-      <form className="mt-3 flex flex-col gap-2 sm:flex-row" onSubmit={(ev) => { ev.preventDefault(); void submit(); }}>
+      <form className="mt-3 space-y-3" onSubmit={(ev) => { ev.preventDefault(); void submit(); }}>
         <input value={text} onChange={(ev) => setText(ev.target.value)} placeholder={intent === "ask" ? "e.g. Do you have Insulin Glargine in stock?" : v.kind === "gas" ? "Leave empty for one refill" : "e.g. Metformin 500 mg x 30, BP strip"}
-          className="h-11 min-w-0 flex-1 rounded-full border border-sand-deep bg-paper/70 px-4 text-sm outline-none focus:border-saffron" />
-        <Button size="md" icon={PhoneCall} disabled={busy || (intent === "ask" ? text.trim().length < 5 : v.kind !== "gas" && text.trim().length < 2)}>Call {shortName(v.name)}</Button>
+          className="h-11 w-full rounded-[12px] border border-sand-deep bg-paper px-4 text-sm outline-none focus:border-saffron" />
+        <div>
+          <div className="mb-1.5 flex items-end justify-between"><label htmlFor="errand-notes" className="text-[12.5px] font-semibold">Instructions for KaiseHo</label><span className={cx("text-[11.5px] tabular", notes.length > 480 ? "text-danger" : "text-faint")}>{notes.length}/500</span></div>
+          <textarea id="errand-notes" value={notes} onChange={(ev) => setNotes(ev.target.value.slice(0, 500))} rows={3} placeholder={`Anything ${shopShort} should be told, e.g. "the 5 kg cylinder, not 14 kg", "leave it with the watchman", "she naps 2 to 4, don't come then".`}
+            className="w-full resize-y rounded-[12px] border border-sand-deep bg-paper px-4 py-2.5 text-[13.5px] leading-relaxed outline-none focus:border-saffron" />
+          <div className="mt-1.5 flex flex-wrap gap-1.5">{INSTRUCTION_IDEAS.map((idea) => <button key={idea} type="button" onClick={() => setNotes((t) => (t ? `${t.replace(/[.\s]*$/, "")}. ${idea}.` : `${idea}.`).slice(0, 500))} className="rounded-full bg-paper-2 px-2.5 py-1 text-[11.5px] text-muted ring-1 ring-sand hover:text-ink">+ {idea}</button>)}</div>
+        </div>
+        <div>
+          <p className="mb-1.5 text-[12.5px] font-semibold">What KaiseHo may do on this call</p>
+          <div className="flex flex-wrap items-center gap-2">
+            {me && chip(connect, setConnect, `Put ${shopShort} through to ${me.name} if they need a person`)}
+            {chip(earliest, setEarliest, "Ask for the earliest slot")}
+            {chip(askName, setAskName, "Ask their name for next time")}
+            {me && chip(share, setShare, `They may have ${me.name}'s number for delivery`)}
+            <label className="inline-flex items-center gap-1.5 rounded-full bg-paper px-3 py-1 text-[12.5px] text-muted ring-1 ring-sand-deep">Don&apos;t book above ₹
+              <input value={limit} onChange={(ev) => setLimit(ev.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" placeholder="any" className="w-14 bg-transparent font-semibold text-ink outline-none placeholder:text-faint" />
+            </label>
+          </div>
+        </div>
+        <div className="flex flex-col gap-3 rounded-[12px] border border-sand bg-paper-2 p-3 sm:flex-row sm:items-center">
+          <p className="min-w-0 flex-1 text-[12.5px] text-muted"><span className="font-semibold text-ink">First thing {shopShort} hears:</span> “{v.language === "hi" ? `नमस्ते! मैं KaiseHo की तरफ़ से एक AI सहायक बोल रहा हूँ। क्या यह ${shopShort} है?` : `${v.language === "kn" ? "Namaskara" : "Hello"}! This is an AI assistant calling from KaiseHo. Am I speaking with ${shopShort}?`}” {n}&apos;s name and address only after they say yes.</p>
+          <Button size="md" icon={PhoneCall} disabled={busy || (intent === "ask" ? text.trim().length < 5 : v.kind !== "gas" && text.trim().length < 2)}>Call {shopShort}</Button>
+        </div>
       </form>
       {err && <p className="mt-2 text-[12.5px] text-danger">{err}</p>}
-      <p className="mt-2.5 text-[12px] text-muted">Your tap is the approval. KaiseHo calls {v.openNow ? "right away" : "when they open"}, says it&apos;s an AI calling for {n}, shares only her name, address and the order, and never pays anything.</p>
+      <p className="mt-2.5 text-[12px] text-muted">Your tap is the approval. KaiseHo calls {v.openNow ? "right away" : "when they open"}, says it&apos;s an AI, shares only {n}&apos;s name, address, the order and your instructions, and never pays anything.</p>
     </Card>
   );
 }
@@ -250,8 +301,20 @@ function ShopCard({ v, elderId, onDone }: { v: ShopView; elderId: string; onDone
         </div>
       </div>
       <div className="mt-3 space-y-1.5 text-[12px] text-muted">
-        <p>{v.hours ? `${v.hours.open}–${v.hours.close}${v.hours.closedDays.length ? ` · closed ${v.hours.closedDays.map((d) => DAYS[d]).join(", ")}` : ""}` : "09:00–20:00"} · ☎️ {v.phone}{v.customerRef ? ` · no. ${v.customerRef}` : ""}</p>
+        <p>{v.hours ? `${v.hours.open}–${v.hours.close}${v.hours.closedDays.length ? ` · closed ${v.hours.closedDays.map((d) => DAYS[d]).join(", ")}` : ""}` : "09:00–20:00"} · {v.phone}{v.customerRef ? ` · no. ${v.customerRef}` : ""}</p>
         {v.notes && <p className="italic">“{v.notes}”</p>}
+        {(v.learned?.contactName || v.learned?.facts.length || v.ivr) && (
+          <div className="rounded-[12px] bg-violet-soft/70 p-2.5 text-[12px] text-ink">
+            <p className="mb-1 flex items-center justify-between gap-2 font-semibold text-violet"><span>KaiseHo learned</span>
+              <button onClick={async () => { await api(`/elders/${elderId}/vendors/${v.vendorId}`, { method: "PATCH", body: JSON.stringify({ forgetLearned: true }) }); onDone(); }} className="text-[11px] font-medium text-muted hover:text-danger">forget</button>
+            </p>
+            <ul className="space-y-0.5">
+              {v.learned?.contactName && <li>Ask for <b>{v.learned.contactName}</b></li>}
+              {v.learned?.facts.slice(-3).map((f) => <li key={f.at + f.text}>{f.text}</li>)}
+              {v.ivr && <li>Phone menu: {v.ivr}</li>}
+            </ul>
+          </div>
+        )}
         <div className="flex items-center justify-between gap-2"><Sparkline prices={v.prices} />{v.lastErrand && <span>last: {STATUS[v.lastErrand.status].label.toLowerCase()} · {timeAgo(v.lastErrand.at)}</span>}</div>
       </div>
       <button onClick={toggle} disabled={busy || v.optedOut} className="mt-3 flex w-full items-center justify-between gap-3 rounded-xl bg-ink/[0.03] px-3 py-2 text-left text-[12.5px] ring-1 ring-sand transition hover:ring-ink/25 disabled:opacity-50">
