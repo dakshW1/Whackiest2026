@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { Hono } from "hono";
 import { env } from "../env";
 import { getRepo } from "../repo";
-import { ingestHealthPayload, watchContextLine, watchSummaries } from "../packs/kaiseho/watch";
+import { localDate } from "../engine/ids";
+import { fillDemoDays, ingestHealthPayload, lastWatchSync, localParts, watchContextLine, watchSummaries } from "../packs/kaiseho/watch";
 
 const eq = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && timingSafeEqual(x, y); };
 
@@ -51,6 +52,14 @@ watchApi.get("/elders/:id/watch", async (c) => {
   const elder = await getRepo().getElder(c.req.param("id"));
   if (!elder) return c.json({ error: "not found" }, 404);
   const days = Math.min(60, Math.max(1, Number(c.req.query("days")) || 14));
-  const list = await watchSummaries(elder, days);
-  return c.json({ connected: Boolean(env.HEALTH_SYNC_TOKEN || env.HEALTH_SYNC_SECRET), days: list, context: (await watchContextLine(elder)) ?? null });
+  const real = await watchSummaries(elder, days);
+  // Demo mode completes the charts where the watch hasn't sent data yet (see fillDemoDays); the call context stays real-only.
+  const now = localParts(new Date().toISOString(), elder.tz || "Asia/Kolkata");
+  const list = env.DEMO_MODE && now ? fillDemoDays(elder.elderId, real, localDate(elder.tz), now.minute, days) : real;
+  return c.json({
+    connected: Boolean(env.HEALTH_SYNC_TOKEN || env.HEALTH_SYNC_SECRET),
+    lastSyncAt: (await lastWatchSync(elder)) ?? null,
+    days: list,
+    context: (await watchContextLine(elder)) ?? null,
+  });
 });

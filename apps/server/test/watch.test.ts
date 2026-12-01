@@ -4,7 +4,7 @@ import { DEMO, seedDemo } from "../src/packs/kaiseho/seed";
 import { setRepo, getRepo } from "../src/repo";
 import { MemoryRepo } from "../src/repo/memoryRepo";
 import { env } from "../src/env";
-import { localParts, summarize } from "../src/packs/kaiseho/watch";
+import { fillDemoDays, localParts, summarize } from "../src/packs/kaiseho/watch";
 import { watchApi, watchWebhook } from "../src/routes/watch";
 
 (env as { HEALTH_SYNC_TOKEN?: string }).HEALTH_SYNC_TOKEN = "test-watch-token";
@@ -93,6 +93,23 @@ describe("smartwatch sync (Health Connect → Life Dashboard webhook)", () => {
     expect((await send(sign("pairing-secret-for-tests"))).status).toBe(200);
     expect((await send(sign("someone-else"))).status).toBe(401);
     (env as { HEALTH_SYNC_SECRET?: string }).HEALTH_SYNC_SECRET = undefined;
+  });
+
+  it("demo fill completes the charts, never overrides real data, and is stable", () => {
+    const real = [{ date: "2026-12-01", steps: 9059, hourlyHr: Array.from({ length: 24 }, (_, h) => (h === 10 ? 88 : null)) as (number | null)[] }];
+    const a = fillDemoDays("eld_x", real, "2026-12-01", 14 * 60 + 30, 7);
+    const b = fillDemoDays("eld_x", real, "2026-12-01", 14 * 60 + 30, 7);
+    expect(a).toEqual(b); // same date → same numbers on every reload
+    expect(a).toHaveLength(7);
+    const today = a.at(-1)!;
+    expect(today.steps).toBe(9059); // real steps kept
+    expect(today.hourlyHr[10]).toBe(88); // real hour kept
+    expect(today.hourlyHr.slice(15).every((v) => v === null)).toBe(true); // nothing invented for hours that haven't happened
+    expect(today.filled).toEqual(expect.arrayContaining(["hourlyHr", "sleep", "restingHr"]));
+    expect(today.filled).not.toContain("steps");
+    const old = a[0];
+    expect(old.sleepMinutes! > 300 && old.sleepMinutes! < 520).toBe(true);
+    expect(old.restingHr! >= 60 && old.restingHr! <= 75).toBe(true);
   });
 
   it("local time conversion uses her time zone", () => {
