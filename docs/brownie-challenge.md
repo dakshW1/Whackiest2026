@@ -4,6 +4,8 @@
 1. **Pre-commit hooks** that understand staged changes, classify them with the wHACKiest convention and suggest a message you review.
 2. **A GitHub Action** that writes and maintains a README specific to the project.
 
+> **Judges:** start with the plain-language [guide for judges](brownie-challenge-guide.md). It explains each keyword and each demo step.
+
 Both are built into this repository and run on every commit and push. The code is in [`tools/whackiest/`](../tools/whackiest/), and its how-to is in [`tools/whackiest/README.md`](../tools/whackiest/README.md).
 
 ## How the challenge's requirements are covered
