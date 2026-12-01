@@ -1,38 +1,12 @@
 "use client";
-import {
-  ArrowRight, BookOpen, Brain, Check, FileText, Flame, Languages, Lock, Phone, PhoneCall, PhoneForwarded,
-  Pill, ReceiptIndianRupee, ShieldCheck, Sparkles, Store, Timer, UserCheck, Wrench,
-} from "lucide-react";
+import { ArrowRight, Check, Flame, Lock, Phone, PhoneCall, ShieldCheck, Sparkles, Timer, UserCheck } from "lucide-react";
 import { motion, useScroll, useSpring, useTransform } from "motion/react";
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { LogoMark, ThemeToggle, Wordmark } from "@/components/AppShell";
+import { useRef, type ReactNode } from "react";
+import { LogoMark, Wordmark } from "@/components/AppShell";
 import { C, MeterRow, MiniBars, ScoreRing, Sparkline, TrendChart } from "@/components/charts";
-import { AmmaStory } from "@/components/landing/story";
-import { Counter, CyclingWord, Magnetic, Marquee, Reveal, useLenis } from "@/components/landing/fx";
-import { cx } from "@/components/ui";
-
-/* ---------------------------------------------------------------- nav */
-function Nav() {
-  const [scrolled, setScrolled] = useState(false);
-  useEffect(() => { const f = () => setScrolled(window.scrollY > 30); f(); window.addEventListener("scroll", f, { passive: true }); return () => window.removeEventListener("scroll", f); }, []);
-  return (
-    <header className="fixed inset-x-0 top-0 z-50 flex justify-center px-3 pt-3">
-      <nav className={cx("flex w-full items-center justify-between gap-4 rounded-[16px] px-3 py-2 transition-all duration-500", scrolled ? "k-frost max-w-[1000px] shadow-[var(--shadow-lift)]" : "max-w-[1280px] border border-transparent")}>
-        <Wordmark href="/" size={32} />
-        <div className="hidden items-center gap-0.5 text-[13.5px] font-medium text-muted md:flex">
-          {[["#story", "Her day"], ["#app", "Family app"], ["#features", "Features"], ["#claude", "For Claude"], ["#trust", "Trust"]].map(([h, l]) => (
-            <a key={h} href={h} className="rounded-[9px] px-3 py-1.5 whitespace-nowrap transition hover:bg-ink/[0.06] hover:text-ink">{l}</a>
-          ))}
-        </div>
-        <div className="flex items-center gap-1.5">
-          <ThemeToggle />
-          <Link href="/app" className="group flex h-9 items-center gap-1.5 rounded-[10px] bg-inverse px-3.5 text-[13px] font-semibold whitespace-nowrap text-on-inverse transition hover:opacity-90">Open app<ArrowRight className="size-3.5 transition group-hover:translate-x-0.5" /></Link>
-        </div>
-      </nav>
-    </header>
-  );
-}
+import { AboutBento, BuiltWith, SkyHero, SkyNav } from "@/components/landing/sky";
+import { Counter, Magnetic, Reveal, useLenis } from "@/components/landing/fx";
 
 /* ---------------------------------------------------------------- the problem */
 function Problem() {
@@ -127,61 +101,6 @@ function AppPreview() {
             </div>
           </BrowserFrame>
         </motion.div>
-      </div>
-    </section>
-  );
-}
-
-/* ---------------------------------------------------------------- features bento */
-function Tile({ icon: Icon, tone, title, body, children, className, delay = 0 }: { icon: typeof Pill; tone: string; title: string; body: string; children?: ReactNode; className?: string; delay?: number }) {
-  return (
-    <Reveal delay={delay} className={cx("h-full", className)}>
-      <div className="k-glass k-spot group flex h-full flex-col overflow-hidden rounded-[22px] p-5 transition duration-300 hover:-translate-y-1 hover:shadow-[var(--shadow-lift)]">
-        <span className={cx("grid size-10 place-items-center rounded-[12px]", tone)}><Icon className="size-[18px]" strokeWidth={2.1} /></span>
-        <p className="mt-4 text-[17px] font-semibold tracking-[-0.02em]">{title}</p>
-        <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">{body}</p>
-        {children && <div className="mt-auto pt-5">{children}</div>}
-      </div>
-    </Reveal>
-  );
-}
-const HELLOS = ["Kaise ho?", "ಹೇಗಿದ್ದೀರಾ?", "எப்படி இருக்கீங்க?", "ఎలా ఉన్నారు?", "कसे आहात?", "কেমন আছেন?", "કેમ છો?", "സുഖമാണോ?", "ਕੀ ਹਾਲ ਹੈ?", "How are you?"];
-function Features() {
-  return (
-    <section id="features" className="relative mx-auto max-w-[1280px] px-4 py-20 sm:px-6">
-      <Reveal>
-        <p className="text-[13px] font-medium text-muted">Everything one call can do</p>
-        <h2 className="mt-3 max-w-[18ch] text-[clamp(2.3rem,5vw,4.2rem)] leading-[0.98] font-semibold tracking-[-0.045em]">A good grandchild <span className="font-serif font-normal text-saffron italic">who never forgets.</span></h2>
-      </Reveal>
-      <div className="mt-12 grid auto-rows-[minmax(220px,auto)] gap-4 md:grid-cols-6">
-        <Tile className="md:col-span-3 md:row-span-2" icon={Languages} tone="bg-saffron-soft text-saffron" title="Ten languages, switched mid-sentence" body="Starts in English; the moment she answers in Kannada or Hindi, KaiseHo follows. The language carries over when a specialist joins the call.">
-          <div className="mb-6 text-center">
-            <CyclingWord words={HELLOS} every={1700} className="font-serif text-[clamp(2.6rem,5vw,4.2rem)] leading-none text-saffron italic" />
-            <p className="mt-3 text-[12.5px] text-muted">“How are you?”, the way she&apos;d say it</p>
-          </div>
-          <div className="space-y-2.5">
-            <Marquee items={HELLOS.slice(0, 5).map((h) => <span key={h} className="rounded-[12px] border border-sand bg-paper-2 px-4 py-2 font-serif text-[22px] italic">{h}</span>)} />
-            <Marquee reverse items={HELLOS.slice(5).map((h) => <span key={h} className="rounded-[12px] border border-sand bg-paper-2 px-4 py-2 font-serif text-[22px] italic">{h}</span>)} />
-          </div>
-        </Tile>
-        <Tile className="md:col-span-3" delay={0.05} icon={Pill} tone="bg-teal-soft text-teal" title="Medicines, by name" body="Each dose asked by name and slot. One follow-up call for a missed critical medicine, and refills ordered before they run out.">
-          <div className="flex gap-2">{["Morning ✓", "Afternoon ✓", "Night · 9 PM"].map((m, k) => <span key={m} className={cx("flex-1 rounded-[10px] py-2 text-center text-[12px] font-semibold", k < 2 ? "bg-good-soft text-good" : "border border-dashed border-sand-deep text-muted")}>{m}</span>)}</div>
-        </Tile>
-        <Tile className="md:col-span-3" delay={0.1} icon={ShieldCheck} tone="bg-good-soft text-good" title="Scam Shield" body="Digital arrest, KYC, OTP and lottery calls are spotted in her own words. A weekly 30-second quiz keeps her sharp.">
-          <div className="flex flex-wrap gap-1.5">{["“CBI officer”", "KYC expired", "Share OTP", "Parcel seized"].map((x) => <span key={x} className="rounded-full bg-danger-soft px-2.5 py-1 text-[12px] font-medium text-danger line-through decoration-danger/60">{x}</span>)}</div>
-        </Tile>
-        <Tile className="md:col-span-2" delay={0.05} icon={Store} tone="bg-violet-soft text-violet" title="Errands, by phone" body="Her gas agency, chemist, kirana and electrician, called by KaiseHo after a family tap.">
-          <div className="flex -space-x-2">{[Flame, Pill, Wrench, ReceiptIndianRupee].map((I, k) => <span key={k} className="grid size-9 place-items-center rounded-full border-2 border-paper bg-paper-2 text-muted"><I className="size-4" /></span>)}</div>
-        </Tile>
-        <Tile className="md:col-span-2" delay={0.1} icon={PhoneForwarded} tone="bg-rose-soft text-rose" title="Family line" body="Join her call live, ring everyone for a family call, or an emergency ring-all with press 1 / press 2.">
-          <div className="flex items-center gap-2">{["R", "P", "A"].map((x, k) => <span key={x} className={cx("grid size-9 place-items-center rounded-full font-serif text-[17px] italic", ["bg-saffron-soft text-saffron", "bg-teal-soft text-teal", "bg-violet-soft text-violet"][k])}>{x}</span>)}<span className="h-px flex-1 bg-[repeating-linear-gradient(90deg,var(--k-line-strong)_0_6px,transparent_6px_10px)]" /><span className="grid size-9 place-items-center rounded-full bg-saffron text-on-saffron"><Phone className="size-4" /></span></div>
-        </Tile>
-        <Tile className="md:col-span-2" delay={0.15} icon={BookOpen} tone="bg-warn-soft text-warn" title="Her story book" body="Once a week she tells a story from her life. It becomes a chapter her grandchildren can read.">
-          <p className="font-serif text-[16px] leading-snug italic">“Eat on time, call your mother, and keep one plant.”</p>
-        </Tile>
-        <Tile className="md:col-span-2" icon={FileText} tone="bg-teal-soft text-teal" title="Doctor brief" body="Two weeks of readings, doses and symptoms on one page for Dr. Rao." />
-        <Tile className="md:col-span-2" delay={0.05} icon={Brain} tone="bg-violet-soft text-violet" title="Mind gym" body="Three-word recall and naming games, compared only with her own usual. Never a medical test." />
-        <Tile className="md:col-span-2" delay={0.1} icon={ReceiptIndianRupee} tone="bg-saffron-soft text-saffron" title="Household hisaab" body="The maid's days, the milkman's count and the bills, totalled each month and settled with one tap." />
       </div>
     </section>
   );
@@ -312,14 +231,12 @@ export default function Landing() {
   return (
     <div className="overflow-x-clip bg-cream">
       <motion.div style={{ scaleX: progress }} className="fixed inset-x-0 top-0 z-[60] h-[2px] origin-left bg-saffron" />
-      <Nav />
-      <AmmaStory />
-      <div className="border-y border-sand bg-paper py-4">
-        <Marquee items={["Medicines by name", "Scam Shield", "ಕನ್ನಡ", "हिन्दी", "English", "Errands by phone", "Emergency ring-all", "Story book", "Mind gym", "Doctor brief", "Household hisaab", "Claude via MCP"].map((t) => <span key={t} className={cx("text-[17px] font-semibold tracking-[-0.01em] whitespace-nowrap", /[^\x00-\x7F]/.test(t) && "font-serif text-[20px] font-normal italic")}>{t}</span>)} />
-      </div>
+      <SkyNav />
+      <SkyHero />
+      <BuiltWith />
+      <AboutBento />
       <Problem />
       <AppPreview />
-      <Features />
       <TwoDoors />
       <Trust />
       <FinalCta />

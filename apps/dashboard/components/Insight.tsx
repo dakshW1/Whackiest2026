@@ -1,5 +1,5 @@
 "use client";
-import { CheckCheck, Flame, Heart, HeartHandshake, Lightbulb, Loader2, Mic, PartyPopper, Plus, QrCode, RefreshCw, ShoppingBasket, Sparkles, Square, TriangleAlert, Users } from "lucide-react";
+import { ArrowRight, CheckCheck, Flame, Heart, Lightbulb, Loader2, Mic, PartyPopper, Plus, QrCode, RefreshCw, ShoppingBasket, Sparkles, Square, TriangleAlert, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { API, api, post } from "@/lib/api";
 import { dayLabel } from "@/lib/format";
@@ -91,63 +91,82 @@ export function IndexRiver({ w, height = 150 }: { w: Wellbeing; height?: number 
         {w.baseline.n >= 5 && <rect x={pad} width={width - 2 * pad} y={y(hi)} height={Math.max(2, y(lo) - y(hi))} fill="var(--k-forest)" opacity="0.09" rx="4" />}
         {w.baseline.n >= 5 && <line x1={pad} x2={width - pad} y1={y(w.baseline.mean)} y2={y(w.baseline.mean)} stroke="var(--k-forest)" strokeOpacity="0.45" strokeDasharray="4 5" />}
         <path d={area} fill="url(#k-river)" />
-        <path d={line} fill="none" stroke="var(--k-saffron-deep)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="animate-draw" style={{ ["--len" as string]: 2400 }} />
+        <path d={line} fill="none" stroke="var(--k-brand-text)" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" className="animate-draw" style={{ ["--len" as string]: 2400 }} />
         {pts.map((p, i) => (
           <g key={p.date}>
             <rect x={p.x - 9} y={0} width={18} height={height} fill="transparent" onMouseEnter={() => setHover(i)} />
-            {p.familyCall && <text x={p.x} y={height - 3} textAnchor="middle" className="fill-rust text-[11px]">♥</text>}
-            {p.index !== null && p.highlight && <circle cx={p.x} cy={y(p.index)} r="3.6" fill="var(--k-surface)" stroke="var(--k-saffron-deep)" strokeWidth="2" />}
+            {p.familyCall && <text x={p.x} y={height - 2} textAnchor="middle" className="fill-rust text-[15px]">♥</text>}
+            {p.index !== null && p.highlight && <circle cx={p.x} cy={y(p.index)} r="6" fill="#f0b429" stroke="#a86a00" strokeWidth="2" />}
           </g>
         ))}
-        {h && h.index !== null && <circle cx={h.x} cy={y(h.index)} r="5" fill="var(--k-saffron-deep)" />}
+        {h && h.index !== null && <circle cx={h.x} cy={y(h.index)} r="6.5" fill="var(--k-brand-text)" stroke="#ffffff" strokeWidth="2" />}
       </svg>
       {h && (
-        <div className="pointer-events-none absolute top-0 rounded-xl border border-sand bg-paper px-3 py-2 text-xs shadow-[var(--shadow-lift)]" style={{ left: `clamp(0px, calc(${(h.x / width) * 100}% - 80px), calc(100% - 170px))` }}>
+        <div className="pointer-events-none absolute top-0 rounded-xl border border-sand bg-paper px-3.5 py-2.5 text-[13px] shadow-[var(--shadow-lift)]" style={{ left: `clamp(0px, calc(${(h.x / width) * 100}% - 80px), calc(100% - 170px))` }}>
           <p className="font-semibold">{dayLabel(h.date)} · <span className="tabular">{h.index ?? "—"}</span></p>
           {h.highlight && <p className="font-hand text-[15px] leading-tight text-saffron-deep">“{h.highlight}”</p>}
           {h.familyCall && <p className="text-rust">♥ a family call</p>}
         </div>
       )}
-      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted">
-        <span className="flex items-center gap-1.5"><span className="h-[3px] w-4 rounded bg-saffron-deep" />Wellbeing index</span>
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-sm bg-forest/15" />Her usual range</span>
-        <span className="flex items-center gap-1.5"><span className="text-rust">♥</span>Family call</span>
-        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full border-2 border-saffron-deep" />A good moment</span>
+      <div className="mt-3 flex flex-wrap gap-2 text-[13px] font-medium text-ink">
+        <span className="flex items-center gap-2 rounded-full border border-sand bg-paper-2 px-3 py-1.5"><span className="h-[4px] w-6 rounded-full bg-saffron-deep" />Wellbeing index</span>
+        <span className="flex items-center gap-2 rounded-full border border-sand bg-paper-2 px-3 py-1.5"><span className="h-4 w-6 rounded-[5px] bg-forest/20" />Her usual range</span>
+        <span className="flex items-center gap-2 rounded-full border border-sand bg-paper-2 px-3 py-1.5"><span className="text-[17px] leading-none text-rust">♥</span>Family call that day</span>
+        <span className="flex items-center gap-2 rounded-full border border-sand bg-paper-2 px-3 py-1.5"><span className="size-4 rounded-full border-2 border-[#a86a00] bg-[#f0b429]" />A good moment she shared</span>
       </div>
     </div>
   );
 }
 
 // ---------- AI suggestions ----------
+// Each kind has one colour, used for its header strip, icon and the "What to do" box, so the cards read at a glance.
 const KIND = {
-  celebrate: { icon: PartyPopper, tone: "forest" as const, label: "Going well" },
-  pattern: { icon: Sparkles, tone: "navy" as const, label: "Pattern" },
-  watch: { icon: TriangleAlert, tone: "saffron" as const, label: "Keep an eye" },
-  action: { icon: Lightbulb, tone: "teal" as const, label: "Do this" },
+  celebrate: { icon: PartyPopper, label: "Going well", sum: "going well", head: "bg-[#dff3e8] text-[#23744e] dark:bg-[#173a2a] dark:text-[#7fd6a8]", dot: "bg-[#5cb88a]", todo: "bg-[#eef9f2] ring-[#5cb88a]/35 dark:bg-[#132a20]" },
+  pattern: { icon: Sparkles, label: "A pattern", sum: "patterns", head: "bg-[#e7e6fa] text-[#4c4fa0] dark:bg-[#232546] dark:text-[#b7b9f2]", dot: "bg-[#7b7fc8]", todo: "bg-[#f3f2fd] ring-[#7b7fc8]/35 dark:bg-[#1c1d38]" },
+  watch: { icon: TriangleAlert, label: "Keep an eye on it", sum: "to keep an eye on", head: "bg-[#fbefd6] text-[#8a5d0c] dark:bg-[#3a2e14] dark:text-[#f0c879]", dot: "bg-[#e2ae4f]", todo: "bg-[#fdf6e6] ring-[#e2ae4f]/45 dark:bg-[#2b2210]" },
+  action: { icon: Lightbulb, label: "Do this", sum: "to do", head: "bg-[#d6ebf6] text-[#1f5f80] dark:bg-[#16303f] dark:text-[#8fcbe8]", dot: "bg-[#4a8fc4]", todo: "bg-[#ecf6fb] ring-[#4a8fc4]/35 dark:bg-[#132532]" },
 };
 export function InsightCards({ elderId, wide }: { elderId: string; wide?: boolean }) {
   const { data, reload } = useApi<Cards>(`/elders/${elderId}/insights`);
   const [busy, setBusy] = useState(false);
+  const counts = (data?.cards ?? []).reduce<Record<string, number>>((m, c) => ({ ...m, [c.kind]: (m[c.kind] ?? 0) + 1 }), {});
   return (
     <Card crown className="pt-7">
       <CardHeader icon={Sparkles} tone="saffron" kicker={data?.source === "llm" ? "Written by Gemini from her numbers" : "From her numbers"} title="What to know, and what to do"
         action={<Button size="sm" variant="ghost" icon={busy ? Loader2 : RefreshCw} onClick={async () => { setBusy(true); try { await api(`/elders/${elderId}/insights?fresh=1`); reload(); } finally { setBusy(false); } }}>Refresh</Button>} />
+      {data && data.cards.length > 0 && (
+        <div className="mb-4 flex flex-wrap gap-2">
+          {(Object.keys(KIND) as (keyof typeof KIND)[]).filter((k) => counts[k]).map((k) => (
+            <span key={k} className={cx("inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[13px] font-semibold", KIND[k].head)}>
+              <span className={cx("size-2 rounded-full", KIND[k].dot)} />{counts[k]} {KIND[k].sum}
+            </span>
+          ))}
+        </div>
+      )}
       {!data ? <Skeleton className="h-40" /> : (
-        <ol className={cx("stagger grid gap-3", wide ? "md:grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-2")}>
+        <ol className={cx("grid gap-4", wide ? "md:grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-2")}>
           {data.cards.map((c, i) => {
             const K = KIND[c.kind] ?? KIND.pattern;
             return (
-              <li key={i} className="group relative rounded-[18px] border border-sand bg-paper-2/70 p-4 transition hover:-translate-y-0.5 hover:shadow-[var(--shadow-card)]">
-                <div className="flex items-center justify-between gap-2"><Badge tone={K.tone}><K.icon className="size-3" />{K.label}</Badge><span className="k-wonk font-display text-2xl text-sand-deep tabular">{String(i + 1).padStart(2, "0")}</span></div>
-                <h3 className="mt-2 font-display text-[1.12rem] leading-snug font-medium">{c.title}</h3>
-                <p className="mt-1 text-[13.5px] leading-relaxed text-muted">{c.insight}</p>
-                <p className="mt-3 flex gap-2 border-t border-dashed border-sand-deep pt-3 text-[13.5px] font-medium"><HeartHandshake className="mt-0.5 size-4 shrink-0 text-forest" />{c.suggestion}</p>
+              <li key={i} className="k-insight group flex flex-col overflow-hidden rounded-[22px] border border-sand bg-paper transition hover:-translate-y-0.5 hover:shadow-[var(--shadow-card)]">
+                <div className={cx("flex items-center gap-2.5 px-4 py-3", K.head)}>
+                  <span className="grid size-8 place-items-center rounded-full bg-white/70 dark:bg-white/10"><K.icon className="size-4" /></span>
+                  <span className="text-[13px] font-semibold">{K.label}</span>
+                </div>
+                <div className="flex flex-1 flex-col p-4">
+                  <h3 className="text-[1.08rem] leading-snug font-semibold">{c.title}</h3>
+                  <p className="mt-1.5 line-clamp-3 text-[12.5px] leading-relaxed text-muted">{c.insight}</p>
+                  <div className={cx("mt-auto rounded-[16px] p-3 ring-1", K.todo)}>
+                    <p className="flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-muted uppercase"><ArrowRight className="size-3.5" />What to do</p>
+                    <p className="mt-1 text-[14px] leading-snug font-semibold">{c.suggestion}</p>
+                  </div>
+                </div>
               </li>
             );
           })}
         </ol>
       )}
-      <p className="mt-3 text-[11px] text-muted">Grounded only in the statistics on this page. Never a diagnosis; health items say “worth mentioning to her doctor”.</p>
+      <p className="mt-3 text-[11px] text-muted">Grounded only in her own numbers. Never a diagnosis; health items say “worth mentioning to her doctor”.</p>
     </Card>
   );
 }

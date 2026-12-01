@@ -1,8 +1,11 @@
 "use client";
 import type { Errand } from "@kaiseho/shared";
-import { ArrowUpRight, CalendarClock, Check, CheckCircle2, Clock3, HeartPulse, MessageSquareText, PhoneCall, PhoneOutgoing, Pill, Play, ShieldCheck, Smile, Users } from "lucide-react";
+import { ArrowUpRight, CalendarClock, Check, CheckCircle2, Clock3, HeartPulse, Maximize2, MessageSquareText, PhoneCall, PhoneOutgoing, Pill, Play, ShieldCheck, Smile, Users } from "lucide-react";
 import Link from "next/link";
+import { motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
+import { FocusPanel, type FocusKind } from "@/components/FocusPanel";
+import { AmmaPortrait } from "@/components/AmmaPortrait";
 import { DoseChart, Kpi, LegendDot, MeterRow, MiniBars, ScoreRing, Sparkline, TrendChart, C } from "@/components/charts";
 import { KindIcon, errandWhat } from "@/components/Errands";
 import { AutomationsTile } from "@/components/Automations";
@@ -10,7 +13,7 @@ import { DAY_WORD, InsightCards, STATUS_WORD, type Wellbeing } from "@/component
 import { MindGymCard, NeedsBoard } from "@/components/Panels";
 import { LatestStoryTile } from "@/components/StoryBook";
 import { NudgeCard, SummaryBlock } from "@/components/cards";
-import { Avatar, Badge, Button, Card, CardHeader, Empty, HandNote, Segmented, Skeleton, cx } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, Empty, HandNote, Segmented, Skeleton, cx } from "@/components/ui";
 import { post, type Overview, type TimelineCall, type TrendPoint } from "@/lib/api";
 import { useElder } from "@/lib/elder";
 import { clock, shortDay, timeAgo } from "@/lib/format";
@@ -48,6 +51,7 @@ export default function OverviewPage() {
   const { bump } = useLive();
   const [busy, setBusy] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("index");
+  const [focus, setFocus] = useState<FocusKind | null>(null);
   const e = data?.elders.find((x) => x.elder.elderId === elderId) ?? data?.elders[0];
   const id = e?.elder.elderId ?? null;
   const { data: w } = useApi<Wellbeing>(id ? `/elders/${id}/wellbeing` : null);
@@ -96,20 +100,20 @@ export default function OverviewPage() {
   return (
     <div className="space-y-5">
       {/* ---------- hero ---------- */}
-      <section className="k-glass animate-fade-up relative overflow-hidden rounded-[24px]">
+      <section className="k-banner animate-fade-up relative overflow-hidden rounded-[30px] border">
         <div className="k-dots pointer-events-none absolute inset-y-0 right-0 w-1/2 [mask-image:linear-gradient(90deg,transparent,#000_60%)] opacity-60" aria-hidden />
         <div className="pointer-events-none absolute -top-40 -left-40 size-[420px] rounded-full bg-[radial-gradient(circle,color-mix(in_oklab,var(--k-brand)_16%,transparent),transparent_65%)]" aria-hidden />
-        <div className="relative grid gap-8 p-6 sm:p-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-10">
+        <div className="relative grid gap-6 p-5 sm:p-7 lg:grid-cols-[220px_minmax(0,1fr)_320px] lg:gap-8">
+          <div className="mx-auto w-full max-w-[260px] lg:max-w-none"><AmmaPortrait live={Boolean(e.liveCall)} ring={e.ring} className="shadow-[0_18px_40px_-16px_rgba(0,0,0,.6)] ring-1 ring-white/15" /></div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
-              <Avatar name={e.elder.name} size={44} ring={e.ring} pulse={Boolean(e.liveCall)} />
               <div className="leading-tight">
                 <p className="text-[14px] font-semibold">{n} <span className="font-normal text-muted">· {e.elder.name}{e.elder.age ? `, ${e.elder.age}` : ""} · {e.elder.city}</span></p>
                 <p className="text-[12.5px] text-muted">{today}</p>
               </div>
               <Badge tone={status.tone} dot className="ml-auto sm:ml-2">{status.text}</Badge>
             </div>
-            <h1 className="mt-6 text-[2.35rem] leading-[1.02] font-semibold tracking-[-0.045em] sm:text-[3.3rem]">
+            <h1 className="mt-5 text-[2.2rem] leading-[1.02] font-semibold tracking-[-0.045em] sm:text-[3rem]">
               {n} is having a <span className="font-serif font-normal tracking-[-0.02em] text-saffron italic">{word ?? "…"}</span> day.
             </h1>
             <p className="mt-4 max-w-[58ch] text-[15px] leading-relaxed text-muted">
@@ -123,7 +127,7 @@ export default function OverviewPage() {
             </div>
           </div>
 
-          <div className="flex flex-col items-center rounded-[20px] border border-sand bg-paper-2 p-5">
+          <div className="flex flex-col items-center rounded-[22px] border border-[var(--k-glass-edge)] bg-paper-2 p-5">
             <div className="flex w-full items-center justify-between">
               <p className="text-[12.5px] font-medium text-muted">Wellbeing index</p>
               <Link href="/app/wellbeing" className="inline-flex items-center gap-0.5 text-[12px] font-semibold text-saffron hover:underline">Patterns<ArrowUpRight className="size-3.5" /></Link>
@@ -143,15 +147,27 @@ export default function OverviewPage() {
 
       {/* ---------- KPIs ---------- */}
       <div className="stagger grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi label="Mood · 7-day avg" icon={Smile} tone="c1" value={stats.moodNow?.toFixed(1) ?? "—"} unit="/5" delta={stats.moodDelta} foot="vs the week before"
-          chart={<Sparkline data={(trend ?? []).map((t) => t.mood)} domain={[1, 5]} color={C.c1} width={112} />} />
-        <Kpi label="Medicines · this week" icon={Pill} tone="c5" value={stats.due7 ? Math.round((stats.taken7 / stats.due7) * 100) : "—"} unit="%" foot={`${stats.taken7} of ${stats.due7} doses`}
-          chart={<div className="w-[104px]"><MiniBars data={(trend ?? []).slice(-7).map((t) => t.taken)} color={C.c5} height={38} /></div>} />
-        <Kpi label="Knee pain" icon={HeartPulse} tone="c4" value={stats.painNow ?? "—"} unit="/10" delta={stats.painDelta} deltaGood="down" foot="over 14 days"
-          chart={<Sparkline data={(trend ?? []).map((t) => t.pain)} domain={[0, 10]} color={C.c4} width={112} />} />
-        <Kpi label="Family calls · this week" icon={Users} tone="c2" value={e.familyCalls.thisWeek} delta={e.familyCalls.thisWeek - e.familyCalls.lastWeek} foot={`last week ${e.familyCalls.lastWeek}`}
-          chart={<div className="w-[112px]"><MiniBars data={e.familyCalls.byDay.map((d) => d.count)} labels={e.familyCalls.byDay.map((d) => shortDay(d.date))} color={C.c2} height={28} /></div>} />
+        {([
+          ["mood", <Kpi key="m" label="Mood · 7-day avg" icon={Smile} tone="c1" value={stats.moodNow?.toFixed(1) ?? "—"} unit="/5" delta={stats.moodDelta} foot="vs the week before"
+            chart={<Sparkline data={(trend ?? []).map((t) => t.mood)} domain={[1, 5]} color={C.c1} width={112} />} />],
+          ["meds", <Kpi key="d" label="Medicines · this week" icon={Pill} tone="c5" value={stats.due7 ? Math.round((stats.taken7 / stats.due7) * 100) : "—"} unit="%" foot={`${stats.taken7} of ${stats.due7} doses`}
+            chart={<div className="w-[104px]"><MiniBars data={(trend ?? []).slice(-7).map((t) => t.taken)} color={C.c5} height={38} /></div>} />],
+          ["pain", <Kpi key="p" label="Knee pain" icon={HeartPulse} tone="c4" value={stats.painNow ?? "—"} unit="/10" delta={stats.painDelta} deltaGood="down" foot="over 14 days"
+            chart={<Sparkline data={(trend ?? []).map((t) => t.pain)} domain={[0, 10]} color={C.c4} width={112} />} />],
+          ["family", <Kpi key="f" label="Family calls · this week" icon={Users} tone="c2" value={e.familyCalls.thisWeek} delta={e.familyCalls.thisWeek - e.familyCalls.lastWeek} foot={`last week ${e.familyCalls.lastWeek}`}
+            chart={<div className="w-[112px]"><MiniBars data={e.familyCalls.byDay.map((d) => d.count)} labels={e.familyCalls.byDay.map((d) => shortDay(d.date))} color={C.c2} height={28} /></div>} />],
+        ] as [FocusKind, React.ReactNode][]).map(([k, tile]) => (
+          <motion.div key={k} layoutId={`focus-${k}`} role="button" tabIndex={0} title="Click to focus"
+            onClick={() => setFocus(k)} onKeyDown={(ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); setFocus(k); } }}
+            className="k-focusable group relative cursor-pointer rounded-[22px] outline-none focus-visible:ring-2 focus-visible:ring-saffron">
+            {tile}
+            <span className="pointer-events-none absolute top-4 right-4 grid size-7 place-items-center rounded-full bg-white/60 text-ink opacity-0 transition group-hover:opacity-100"><Maximize2 className="size-3.5" /></span>
+          </motion.div>
+        ))}
       </div>
+      <FocusPanel open={focus} onClose={() => setFocus(null)} elderId={e.elder.elderId} n={n} trend={trend ?? []} highlight={w?.highlights.at(-1)}
+        familyCalls={e.familyCalls} refill={health?.refills.slice().sort((x, y) => x.daysLeft - y.daysLeft)[0]}
+        onCall={() => act("call", `/elders/${e.elder.elderId}/call-now`)} calling={busy === "call"} />
 
       {/* ---------- fortnight chart + needs you ---------- */}
       <div className="grid gap-5 lg:grid-cols-12">

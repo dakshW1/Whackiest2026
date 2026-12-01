@@ -236,12 +236,10 @@ export function Kpi({ label, value, unit, delta, deltaGood = "up", deltaSuffix, 
 }) {
   const t = { c1: "bg-saffron-soft text-saffron", c2: "bg-teal-soft text-teal", c3: "bg-violet-soft text-violet", c4: "bg-rose-soft text-rose", c5: "bg-good-soft text-good" }[tone];
   return (
-    <section className={cx("k-glass k-spot flex flex-col rounded-[18px] p-4.5", className)}>
-      <div className="flex items-center gap-2">
-        {Icon && <span className={cx("grid size-7 place-items-center rounded-[8px]", t)}><Icon className="size-3.5" strokeWidth={2.3} /></span>}
-        <p className="text-[12.5px] font-medium text-muted">{label}</p>
-      </div>
-      <div className="mt-3 flex items-end justify-between gap-3">
+    <section className={cx("k-glass k-spot flex flex-col rounded-[22px] p-5", className)}>
+      {Icon && <span className={cx("mb-3.5 grid size-10 place-items-center rounded-[13px] shadow-[inset_0_1px_0_rgba(255,255,255,.5)]", t)}><Icon className="size-[18px]" strokeWidth={2.1} /></span>}
+      <p className="text-[13px] font-medium text-muted">{label}</p>
+      <div className="mt-1.5 flex items-end justify-between gap-3">
         <p className="flex shrink-0 items-baseline gap-1 text-[1.9rem] leading-none font-semibold tracking-[-0.04em] whitespace-nowrap tabular">{value}{unit && <span className="text-[14px] font-medium tracking-normal text-muted">{unit}</span>}</p>
         {chart && <div className="flex min-w-0 justify-end overflow-hidden">{chart}</div>}
       </div>

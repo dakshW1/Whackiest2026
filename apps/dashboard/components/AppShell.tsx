@@ -1,6 +1,6 @@
 "use client";
 import {
-  Bell, BookOpen, CalendarHeart, ChevronDown, Command, HeartPulse, LayoutGrid, Lock, Menu, MessageSquareText, Moon, PhoneCall,
+  Bell, BookOpen, CalendarHeart, Command, HeartPulse, LayoutGrid, Lock, Menu, MessageSquareText, Moon, PhoneCall,
   PhoneOutgoing, Play, Plug, Radio, ScrollText, Search, ShieldAlert, ShieldCheck, Sparkles, Sun, UserPlus, Users, Workflow, X, House, PhoneForwarded, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -10,7 +10,8 @@ import { api, post, type Alert, type Integrations } from "@/lib/api";
 import { useElder } from "@/lib/elder";
 import { timeAgo } from "@/lib/format";
 import { useApi, useLive } from "@/lib/live";
-import { Avatar, cx } from "./ui";
+import { AmmaPortrait } from "./AmmaPortrait";
+import { cx } from "./ui";
 
 type NavItem = { href: string; label: string; icon: LucideIcon; hint?: string };
 export const NAV: { group: string; items: NavItem[] }[] = [
@@ -90,62 +91,58 @@ export function ThemeToggle({ className }: { className?: string }) {
   );
 }
 
-function ElderSwitcher({ onPick }: { onPick?: () => void }) {
-  const { elders, elder, setElderId } = useElder();
-  const [open, setOpen] = useState(false);
-  const { data: overview } = useApi<{ elders: { elder: { elderId: string; callTimeLocal: string; city?: string }; ring: "green" | "amber" | "red" | "grey"; liveCall: unknown }[] }>("/family/overview");
-  const card = overview?.elders.find((x) => x.elder.elderId === elder?.elderId);
-  if (!elder) return <div className="k-shimmer h-[58px] rounded-[14px] bg-paper" />;
-  const status = card?.liveCall ? "On a call right now" : card?.ring === "red" ? "Needs attention" : card?.ring === "amber" ? "Worth a look" : card?.ring === "green" ? "Checked in · all fine" : `Daily call ${card?.elder.callTimeLocal ?? ""}`;
-  return (
-    <div className="relative">
-      <button onClick={() => setOpen(!open)} className="flex w-full items-center gap-3 rounded-[14px] border border-sand bg-paper p-2.5 text-left shadow-[var(--shadow-card)] transition hover:border-sand-deep">
-        <Avatar name={elder.name} size={34} ring={card?.ring ?? "grey"} pulse={Boolean(card?.liveCall)} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13.5px] font-semibold">{elder.preferredName} <span className="font-normal text-muted">· {elder.name}</span></span>
-          <span className={cx("mt-0.5 flex items-center gap-1.5 truncate text-[11.5px]", card?.liveCall ? "text-saffron" : "text-muted")}>
-            <span className={cx("size-1.5 rounded-full", card?.liveCall ? "animate-pulse bg-saffron" : card?.ring === "green" ? "bg-good" : card?.ring === "red" ? "bg-danger" : card?.ring === "amber" ? "bg-warn" : "bg-faint")} />{status}
-          </span>
-        </span>
-        {elders.length > 1 && <ChevronDown className={cx("size-4 text-muted transition", open && "rotate-180")} />}
-      </button>
-      {open && elders.length > 1 && (
-        <div className="animate-slide-in absolute inset-x-0 top-[calc(100%+6px)] z-20 rounded-[14px] border border-sand bg-raised p-1.5 shadow-[var(--shadow-pop)]">
-          {elders.map((e) => (
-            <button key={e.elderId} onClick={() => { setElderId(e.elderId); setOpen(false); onPick?.(); }} className={cx("flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-[13px] hover:bg-ink/[0.05]", e.elderId === elder.elderId && "bg-ink/[0.05]")}>
-              <Avatar name={e.name} size={24} />
-              <span className="flex-1 truncate">{e.preferredName} · {e.name}</span>
-              {e.status === "pending_consent" && <span className="text-[10.5px] font-semibold text-saffron">consent</span>}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const path = usePathname();
   const { data: alerts } = useApi<Alert[]>("/alerts");
   const urgent = (alerts ?? []).filter((a) => a.status === "open" && (a.severity === "urgent" || a.severity === "emergency")).length;
-  const { elderId } = useElder();
+  const { elderId, elders, elder, setElderId } = useElder();
   const { data: errands } = useApi<{ errands: { status: string }[] }>(`/elders/${elderId}/errands`);
+  const { data: ov } = useApi<{ members?: { name: string; role: string }[]; elders: { elder: { elderId: string }; ring: "green" | "amber" | "red" | "grey"; liveCall: unknown }[] }>("/family/overview");
   const waiting = (errands?.errands ?? []).filter((e) => e.status === "awaiting_approval").length;
+  const me = ov?.members?.find((m) => m.role === "primary")?.name;
+  const card = ov?.elders.find((x) => x.elder.elderId === elder?.elderId);
+  const live = Boolean(card?.liveCall);
+  const ring = card?.ring ?? "grey";
+  const hour = new Date().getHours();
+  const hello = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   return (
-    <nav className="flex h-full flex-col overflow-y-auto px-3.5 pt-5 pb-4 no-scrollbar">
-      <div className="mb-5 px-1.5"><Wordmark /></div>
-      <ElderSwitcher onPick={onNavigate} />
+    <nav className="flex h-full flex-col overflow-y-auto px-3 pt-5 pb-3 no-scrollbar">
+      <div className="px-1.5"><Wordmark size={30} /></div>
+
+      {/* profile: her portrait, a greeting for you, and who you're looking after */}
+      <div className="mt-6 flex flex-col items-center text-center">
+        <div className="rounded-full bg-[linear-gradient(160deg,rgba(255,255,255,.35),rgba(255,255,255,.05))] p-1.5 shadow-[0_14px_30px_-12px_rgba(0,0,0,.55)]">
+          {elder ? <AmmaPortrait live={live} ring={ring} round zoom={2.1} className="size-[104px] ring-2 ring-white/25" /> : <div className="size-[104px] rounded-full bg-white/10" />}
+        </div>
+        <p className="mt-3 text-[1.25rem] leading-tight font-semibold tracking-[-0.02em]">{hello}{me ? `, ${me}` : ""}!</p>
+        {elder && (
+          <p className="mt-1 flex items-center gap-1.5 text-[12px] text-[var(--k-side-muted)]">
+            <span className={cx("size-1.5 rounded-full", live ? "animate-pulse bg-saffron" : ring === "green" ? "bg-good" : ring === "red" ? "bg-danger" : ring === "amber" ? "bg-warn" : "bg-white/40")} />
+            {elder.preferredName} · {live ? "on a call now" : ring === "green" ? "all fine today" : ring === "red" ? "needs attention" : ring === "amber" ? "worth a look" : "not called yet"}
+          </p>
+        )}
+        {elders.length > 1 && (
+          <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+            {elders.map((e) => (
+              <button key={e.elderId} onClick={() => { setElderId(e.elderId); onNavigate?.(); }}
+                className={cx("rounded-full px-2.5 py-1 text-[11.5px] font-semibold transition", e.elderId === elder?.elderId ? "bg-white/90 text-[#1d2937]" : "bg-white/10 text-[var(--k-side-muted)] hover:bg-white/20")}>
+                {e.preferredName}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
       {NAV.map((g) => (
         <div key={g.group} className="mt-5">
-          <p className="mb-1 px-2.5 text-[11.5px] font-medium text-faint">{g.group}</p>
+          <p className="mb-1.5 px-3 font-mono text-[10px] tracking-[0.16em] text-[var(--k-side-muted)] uppercase opacity-80">{g.group}</p>
           {g.items.map(({ href, label, icon: Icon }) => {
             const active = href === "/app" ? path === "/app" : path.startsWith(href);
             const count = label === "Alerts & safety" ? urgent : label === "Errands" ? waiting : 0;
             return (
               <Link key={href} href={href} onClick={onNavigate}
-                className={cx("group relative flex h-8.5 items-center gap-2.5 rounded-[9px] px-2.5 text-[13.5px] font-medium transition",
-                  active ? "bg-paper text-ink shadow-[0_0_0_1px_var(--k-line),var(--shadow-card)]" : "text-muted hover:bg-ink/[0.045] hover:text-ink")}>
-                <Icon className={cx("size-[16px] transition", active ? "text-saffron" : "text-faint group-hover:text-ink")} strokeWidth={2} />
+                className={cx("k-side-item group relative mb-1 flex h-10 items-center gap-3 rounded-[14px] px-3 text-[13.5px] font-medium transition", active && "is-active")}>
+                <Icon className={cx("size-[17px] transition", active ? "text-saffron" : "")} strokeWidth={2} />
                 <span className="flex-1">{label}</span>
                 {count > 0 && <span className={cx("grid min-w-5 place-items-center rounded-full px-1.5 text-[10.5px] font-bold", label === "Alerts & safety" ? "animate-danger bg-danger text-white" : "bg-saffron text-on-saffron")}>{count}</span>}
                 {label === "Live Ops" && <span className="relative flex size-1.5"><span className="absolute inset-0 animate-ping rounded-full bg-good opacity-60" /><span className="relative size-1.5 rounded-full bg-good" /></span>}
@@ -154,13 +151,17 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           })}
         </div>
       ))}
-      <Link href="/app/onboard" onClick={onNavigate} className="mt-4 flex h-9 items-center gap-2.5 rounded-[10px] border border-dashed border-sand-deep px-2.5 text-[13px] font-medium text-muted transition hover:border-saffron/60 hover:text-ink">
+      <Link href="/app/onboard" onClick={onNavigate} className="k-side-item mt-3 flex h-10 items-center gap-3 rounded-[14px] border border-dashed border-white/20 px-3 text-[13px] font-medium">
         <UserPlus className="size-4" /> Add a parent
       </Link>
+
+      {/* bottom card, like the reference's "Go Premium" */}
       <div className="mt-auto pt-6">
-        <div className="rounded-[14px] border border-sand bg-paper p-3.5">
-          <p className="font-serif text-[1.15rem] leading-tight italic">One call a day.</p>
-          <p className="mt-1 text-[11.5px] leading-relaxed text-muted">KaiseHo never replaces your call. It tells you when to call, and what to ask.</p>
+        <div className="rounded-[22px] bg-black/20 p-4 text-center shadow-[inset_0_1px_0_rgba(255,255,255,.06),inset_0_-1px_0_rgba(0,0,0,.2)]">
+          <span className="mx-auto grid size-11 place-items-center rounded-full bg-white/10"><Radio className="size-5 text-[var(--k-side-ink)]" /></span>
+          <p className="mt-2.5 font-serif text-[1.2rem] leading-tight italic">One call a day.</p>
+          <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--k-side-muted)]">Watch every tool call as KaiseHo talks to her.</p>
+          <Link href="/live" onClick={onNavigate} className="mt-3 inline-flex h-9 items-center justify-center rounded-full bg-saffron px-4 text-[12.5px] font-semibold text-on-saffron shadow-[inset_0_1px_0_rgba(255,255,255,.35),0_8px_18px_-8px_rgba(0,0,0,.6)]">Open Live Ops</Link>
         </div>
       </div>
     </nav>
@@ -330,41 +331,43 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [elderId, bump]);
 
   return (
-    <div className="min-h-screen bg-cream lg:grid lg:grid-cols-[252px_1fr]">
-      <aside className="sticky top-0 hidden h-screen border-r border-sand lg:block"><Sidebar /></aside>
+    <div className="k-app relative min-h-screen text-ink lg:grid lg:grid-cols-[284px_1fr]">
+      <div className="k-app-bg" aria-hidden />
+      <aside className="sticky top-0 hidden h-screen p-3 pr-0 lg:block"><div className="k-side h-full overflow-hidden rounded-[30px]"><Sidebar /></div></aside>
       {menu && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-black/30 dark:bg-black/55" onClick={() => setMenu(false)} />
-          <aside className="animate-slide-in absolute inset-y-0 left-0 w-[280px] border-r border-sand bg-cream"><Sidebar onNavigate={() => setMenu(false)} /></aside>
+          <aside className="k-side animate-slide-in absolute inset-y-2 left-2 w-[280px] overflow-hidden rounded-[26px]"><Sidebar onNavigate={() => setMenu(false)} /></aside>
         </div>
       )}
       <div className="min-w-0">
-        <header className="sticky top-0 z-30 border-b border-sand bg-[color-mix(in_oklab,var(--k-bg)_82%,transparent)] backdrop-blur-xl">
-          <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-7">
+        <header className="sticky top-0 z-30 px-3 pt-3 sm:px-5">
+          <div className="k-glass flex h-14 items-center justify-between gap-3 rounded-[20px] px-3 sm:px-4">
             <div className="flex min-w-0 items-center gap-3">
               <button onClick={() => setMenu(true)} className="grid size-9 place-items-center rounded-[10px] hover:bg-ink/[0.06] lg:hidden" aria-label="Menu"><Menu className="size-5" /></button>
               <span className="lg:hidden"><Wordmark compact size={30} /></span>
-              <p className="hidden min-w-0 truncate text-[13px] text-muted sm:block">
-                <span>{group ?? "KaiseHo"}</span><span className="mx-2 text-faint">/</span><span className="font-semibold text-ink">{current?.label ?? "KaiseHo"}</span>
+              <p className="hidden min-w-0 truncate sm:block">
+                <span className="text-[1.35rem] font-semibold tracking-[-0.03em] text-ink [text-shadow:0_1px_0_rgba(255,255,255,.6)]">{current?.label ?? "KaiseHo"}</span>
+                <span className="ml-2.5 text-[12.5px] text-muted">{group ?? ""}</span>
               </p>
             </div>
             <div className="flex items-center gap-1">
               <StatusPill />
-              <button onClick={() => setPalette(true)} className="mr-1 hidden h-9 w-56 items-center gap-2 rounded-[10px] border border-sand bg-paper px-3 text-[13px] text-faint shadow-[var(--shadow-card)] transition hover:border-sand-deep hover:text-muted md:flex">
+              <button onClick={() => setPalette(true)} className="mr-1 hidden h-9 w-64 items-center gap-2 rounded-full border border-[var(--k-glass-edge)] bg-paper/60 px-3.5 text-[13px] text-faint transition hover:bg-paper hover:text-muted md:flex">
                 <Search className="size-3.5" />Search or jump to…<kbd className="ml-auto flex items-center gap-0.5 rounded-[6px] border border-sand px-1.5 py-0.5 font-mono text-[10px] text-muted"><Command className="size-2.5" />K</kbd>
               </button>
-              <button onClick={() => setDrawer(true)} className="relative grid size-9 place-items-center rounded-[10px] text-muted transition hover:bg-ink/[0.06] hover:text-ink" aria-label="Notifications">
+              <button onClick={() => setDrawer(true)} className="relative grid size-9 place-items-center rounded-full border border-[var(--k-glass-edge)] bg-paper/60 text-muted transition hover:bg-paper hover:text-ink" aria-label="Notifications">
                 <Bell className="size-[17px]" />
                 {open > 0 && <span className="absolute top-1 right-1 grid min-w-4 place-items-center rounded-full bg-saffron px-1 text-[9.5px] font-bold text-on-saffron ring-2 ring-cream">{open}</span>}
               </button>
               <ThemeToggle />
-              <button onClick={callNow} disabled={calling} className="ml-1.5 hidden h-9 items-center gap-2 rounded-[10px] bg-saffron px-3.5 text-[13px] font-semibold text-on-saffron shadow-[inset_0_1px_0_rgba(255,255,255,.35),0_1px_2px_rgba(0,0,0,.12)] transition hover:bg-[color-mix(in_oklab,var(--k-brand)_88%,#000)] disabled:opacity-60 sm:flex">
+              <button onClick={callNow} disabled={calling} className="ml-1.5 hidden h-9 items-center gap-2 rounded-full bg-saffron px-3.5 text-[13px] font-semibold text-on-saffron shadow-[inset_0_1px_0_rgba(255,255,255,.35),0_1px_2px_rgba(0,0,0,.12)] transition hover:bg-[color-mix(in_oklab,var(--k-brand)_88%,#000)] disabled:opacity-60 sm:flex">
                 <PhoneOutgoing className="size-4" />{calling ? "Ringing…" : `Call ${n}`}
               </button>
             </div>
           </div>
         </header>
-        <main className="mx-auto max-w-[1320px] px-4 py-6 sm:px-7 sm:py-7">
+        <main className="mx-auto max-w-[1320px] px-3 py-6 sm:px-5 sm:py-8">
           <UrgentBanner />
           {children}
         </main>
