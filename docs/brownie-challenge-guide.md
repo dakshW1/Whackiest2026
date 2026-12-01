@@ -48,6 +48,26 @@ Three small checks run automatically (git "hooks"):
 
 It never blocks work by mistake: if anything goes wrong inside the tool, the commit goes through as normal. `WHACK_SKIP=1` skips the checks once.
 
+## How the message is written
+
+The message is built from the code change itself, in four parts: **keyword + verb + what changed + where**. Take the demo message `whack: add festival greeting, is festival today and festivals in src`:
+
+| Part | Where it comes from | In the example |
+|---|---|---|
+| **1. Keyword** | The points system above (which files changed, what the changed lines say) | A new code file with new functions → `whack` |
+| **2. Verb** | A fixed verb for each keyword | whack → **add**. Also: unbreak → fix, polish → improve (restyle for style files), scribble → update (document for new docs), tune → speed up, checkpoint → add tests for, blueprint → refactor (restructure for moved files), brainwave → implement (refine for prompt files), experiment → prototype |
+| **3. What** | Names found in the added lines: new functions, new API routes, new files. Code names become words (`festivalGreeting` → "festival greeting"). At most three. | **festival greeting**, **is festival today** (the two new functions), **festivals** (the new file) |
+| **4. Where** | The folder most changed files sit in | **in src** (in our repo, `apps/dashboard/...` → "in dashboard") |
+
+- **Generic file names are skipped**, like `index`, `utils` or `page`, and the folder name is used instead (`app/connect/page.tsx` → "connect page").
+- **Long messages are cut** to 72 characters.
+- **For a mixed change**, the other parts are listed under the message ("Also in this commit: …").
+- **If you type your own message**, your words are kept and only the keyword is added.
+- **No AI is needed.** It's plain rules, so it's fast, free, works offline, and every word can be traced back to the code. Optionally, Gemini can reword the description to read more naturally (`WHACK_AI=1`). The keyword is always chosen by the rules, and only file and function names are sent, never secrets.
+
+**If a judge asks how the message is made:**
+> "It's built from the actual change in four parts. The keyword comes from scoring the files and lines. Each keyword has a fixed verb. The subject is the names of the new functions or files it found, turned into plain words. And it adds where, the folder. In this message, 'festival greeting' and 'is festival today' are literally the two functions we wrote."
+
 ## Running the demo
 
 In a terminal, in the project folder:
