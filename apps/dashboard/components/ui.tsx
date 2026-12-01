@@ -18,7 +18,7 @@ export function Card({ children, className, tone = "paper", crown, glow }: { chi
     night: "border-transparent bg-[#1d1b18] text-[#f5f2ec] [--k-muted:#b3ada3] [--k-line:#34302b] [--k-ink:#f5f2ec] dark:bg-[#24211e]",
   };
   return (
-    <section className={cx("k-spot relative overflow-hidden rounded-[20px] border p-5 sm:p-6", tones[tone], glow && "k-ring", className)}>
+    <section className={cx("k-spot relative overflow-hidden rounded-[24px] border p-5 sm:p-6", tones[tone], glow && "k-ring", className)}>
       {crown && <div className="absolute inset-x-0 top-0 h-[3px] bg-saffron" aria-hidden />}
       {children}
     </section>
@@ -33,7 +33,7 @@ export function CardHeader({ icon: Icon, title, kicker, action, tone = "forest",
   return (
     <div className="mb-4 flex items-start justify-between gap-3">
       <div className="flex min-w-0 items-center gap-3">
-        {Icon && <span className={cx("grid size-9 shrink-0 place-items-center rounded-[11px]", iconTone)}><Icon className="size-[17px]" strokeWidth={2} /></span>}
+        {Icon && <span className={cx("grid size-9 shrink-0 place-items-center rounded-[12px] shadow-[inset_0_1px_0_rgba(255,255,255,.5)]", iconTone)}><Icon className="size-[17px]" strokeWidth={2} /></span>}
         <div className="min-w-0">
           {kicker && <p className="flex items-center gap-1.5 text-[12px] font-medium text-muted">{folio && <span className="font-mono text-saffron">{folio}</span>}{kicker}</p>}
           <h2 className="text-[16.5px] leading-tight font-semibold tracking-[-0.015em]">{title}</h2>
@@ -170,12 +170,12 @@ export function Skeleton({ className }: { className?: string }) {
 /** Page header for app pages: small eyebrow, crisp title, actions on the right. */
 export function PageTitle({ kicker, title, children, sub }: { kicker?: string; title: ReactNode; children?: ReactNode; sub?: ReactNode }) {
   return (
-    <div className="animate-fade-up mb-6">
+    <div className="animate-fade-up mb-7">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          {kicker && <p className="flex items-center gap-2 text-[12.5px] font-medium text-muted"><span className="size-1.5 rounded-full bg-saffron" />{kicker}</p>}
-          <h1 className="mt-1.5 text-[1.85rem] leading-[1.08] font-semibold tracking-[-0.035em] sm:text-[2.25rem]">{title}</h1>
-          {sub && <p className="mt-2 max-w-[62ch] text-[14px] leading-relaxed text-muted">{sub}</p>}
+          {kicker && <p className="flex items-center gap-2 font-mono text-[11px] tracking-[0.14em] text-muted uppercase"><span className="size-1.5 rounded-full bg-saffron" />{kicker}</p>}
+          <h1 className="mt-2.5 text-[2rem] leading-[1.05] font-semibold tracking-[-0.04em] sm:text-[2.6rem]">{title}</h1>
+          {sub && <p className="mt-2.5 max-w-[64ch] text-[14.5px] leading-relaxed text-muted">{sub}</p>}
         </div>
         {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
       </div>
@@ -204,12 +204,10 @@ export function SectionHead({ n, title, sub, id, action }: { n: string; title: s
 export function Tile({ label, value, foot, icon: Icon, tone = "saffron", className, children }: { label: string; value?: ReactNode; foot?: ReactNode; icon?: LucideIcon; tone?: "saffron" | "forest" | "rose" | "navy" | "teal" | "danger"; className?: string; children?: ReactNode }) {
   const t = { saffron: "bg-saffron-soft text-saffron", forest: "bg-forest-soft text-forest", rose: "bg-rose-soft text-rose", navy: "bg-navy-soft text-navy", teal: "bg-teal-soft text-teal", danger: "bg-danger-soft text-danger" }[tone];
   return (
-    <section className={cx("k-glass k-spot relative overflow-hidden rounded-[18px] p-4.5", className)}>
-      <div className="flex items-center justify-between">
-        <p className="text-[12.5px] font-medium text-muted">{label}</p>
-        {Icon && <span className={cx("grid size-7 place-items-center rounded-lg", t)}><Icon className="size-3.5" strokeWidth={2.2} /></span>}
-      </div>
-      {value !== undefined && <p className="mt-2.5 text-[1.7rem] leading-none font-semibold tracking-[-0.03em] tabular">{value}</p>}
+    <section className={cx("k-glass k-spot relative overflow-hidden rounded-[22px] p-5", className)}>
+      {Icon && <span className={cx("mb-3.5 grid size-10 place-items-center rounded-[13px] shadow-[inset_0_1px_0_rgba(255,255,255,.5)]", t)}><Icon className="size-[18px]" strokeWidth={2.1} /></span>}
+      <p className="text-[13px] font-medium text-muted">{label}</p>
+      {value !== undefined && <p className="mt-1.5 text-[1.85rem] leading-none font-semibold tracking-[-0.04em] tabular">{value}</p>}
       {children}
       {foot && <p className="mt-2 text-[12px] text-muted">{foot}</p>}
     </section>
@@ -219,13 +217,22 @@ export function Tile({ label, value, foot, icon: Icon, tone = "saffron", classNa
 /** Pill tabs (segmented control). */
 export function Segmented<T extends string>({ value, onChange, options, className }: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode }[]; className?: string }) {
   return (
-    <div className={cx("inline-flex rounded-[10px] bg-ink/[0.06] p-0.5", className)} role="tablist">
+    <div className={cx("inline-flex rounded-full border border-[var(--k-glass-edge)] bg-ink/[0.05] p-1", className)} role="tablist">
       {options.map((o) => (
         <button key={o.value} role="tab" aria-selected={o.value === value} onClick={() => onChange(o.value)}
-          className={cx("rounded-[8px] px-2.5 py-1 text-[12px] font-semibold transition", o.value === value ? "bg-paper text-ink shadow-[0_1px_2px_rgba(0,0,0,.12)]" : "text-muted hover:text-ink")}>
+          className={cx("rounded-full px-3 py-1 text-[12px] font-semibold transition", o.value === value ? "bg-paper text-ink shadow-[0_1px_3px_rgba(0,0,0,.12)]" : "text-muted hover:text-ink")}>
           {o.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** The row of key numbers under a page title: the first thing to read on every page. */
+export function StatRow({ items, className }: { items: { label: string; value: ReactNode; foot?: ReactNode; icon?: LucideIcon; tone?: "saffron" | "forest" | "rose" | "navy" | "teal" | "danger" }[]; className?: string }) {
+  return (
+    <div className={cx("stagger grid grid-cols-2 gap-4 xl:grid-cols-4", className)}>
+      {items.map((x) => <Tile key={x.label} label={x.label} value={x.value} foot={x.foot} icon={x.icon} tone={x.tone} />)}
     </div>
   );
 }

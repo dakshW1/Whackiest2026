@@ -30,7 +30,7 @@ function Clock({ minutes }: { minutes: number }) {
   );
 }
 
-export function AmmaRoom({ p, pose, face, ringing, alarm, talking, minutes }: { p: MotionValue<number>; pose: Pose; face: Face; ringing: boolean; alarm: boolean; talking: boolean; minutes: number }) {
+export function AmmaRoom({ p, pose, face, ringing, alarm, talking, minutes, fit, bare }: { p: MotionValue<number>; pose: Pose; face: Face; ringing: boolean; alarm: boolean; talking: boolean; minutes: number; /** SVG preserveAspectRatio, e.g. "xMidYMin slice" to fill a wide hero. */ fit?: string; /** Skip the night shade and alarm glow (the hero draws them edge to edge). */ bare?: boolean }) {
   // sky: morning → late morning → night
   // Scenes sit at p ≈ (k + 0.5) / 8: mornings until the scam (k = 6), night only for the emergency (k = 7).
   const sky1 = useTransform(p, [0, 0.62, 0.76, 0.86, 0.9, 1], ["#8fc9ee", "#86c4ef", "#6fb8f0", "#6fb8f0", "#151b3a", "#10142c"]);
@@ -41,7 +41,7 @@ export function AmmaRoom({ p, pose, face, ringing, alarm, talking, minutes }: { 
   const lamp = useTransform(p, [0.86, 0.91], [0, 1]);
 
   return (
-    <svg viewBox="0 0 640 560" className="absolute inset-0 size-full" role="img" aria-label="An illustration of Amma at home on her sofa, with a keypad phone">
+    <svg viewBox="0 0 640 560" preserveAspectRatio={fit} className="absolute inset-0 size-full" role="img" aria-label="An illustration of Amma at home on her sofa, with a keypad phone">
       <defs>
         <linearGradient id="k-sky" x1="0" y1="0" x2="0" y2="1">
           <motion.stop offset="0%" style={{ stopColor: sky1 }} />
@@ -240,9 +240,9 @@ export function AmmaRoom({ p, pose, face, ringing, alarm, talking, minutes }: { 
       </g>
 
       {/* night shade + emergency glow */}
-      <motion.rect width="640" height="560" fill="#0b1030" style={{ opacity: shade }} pointerEvents="none" />
+      {!bare && <motion.rect width="640" height="560" fill="#0b1030" style={{ opacity: shade }} pointerEvents="none" />}
       <motion.circle cx="600" cy="250" r="170" fill="url(#k-lamp)" style={{ opacity: lamp }} pointerEvents="none" />
-      <AnimatePresence>{alarm && <motion.rect key="alarm" width="640" height="560" fill="url(#k-alarm)" initial={{ opacity: 0 }} animate={{ opacity: [0.4, 1, 0.4] }} exit={{ opacity: 0 }} transition={{ duration: 1.4, repeat: Infinity }} pointerEvents="none" />}</AnimatePresence>
+      <AnimatePresence>{alarm && !bare && <motion.rect key="alarm" width="640" height="560" fill="url(#k-alarm)" initial={{ opacity: 0 }} animate={{ opacity: [0.4, 1, 0.4] }} exit={{ opacity: 0 }} transition={{ duration: 1.4, repeat: Infinity }} pointerEvents="none" />}</AnimatePresence>
     </svg>
   );
 }

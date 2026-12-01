@@ -76,12 +76,12 @@
 
 :root {
   color-scheme: light;
-  --k-bg: #f4f2ed;
+  --k-bg: #f3eee7;
   --k-surface: #ffffff;
-  --k-surface-2: #faf8f4;
+  --k-surface-2: rgba(255, 255, 255, 0.55);
   --k-raised: #ffffff;
-  --k-line: #e6e2da;
-  --k-line-strong: #d4cec3;
+  --k-line: rgba(120, 92, 60, 0.13);
+  --k-line-strong: rgba(120, 92, 60, 0.24);
   --k-ink: #1b1915;
   --k-muted: #66605a;
   --k-faint: #9a938a;
@@ -116,8 +116,13 @@
   --k-c5: #1f9d55;
   --k-grid: #ebe7e0;
 
-  --k-shadow-card: 0 1px 2px rgba(27, 22, 14, 0.04), 0 2px 10px -4px rgba(27, 22, 14, 0.06);
+  --k-shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 2px rgba(60, 40, 20, 0.04), 0 14px 34px -20px rgba(60, 40, 20, 0.22);
   --k-shadow-lift: 0 1px 2px rgba(27, 22, 14, 0.05), 0 18px 40px -18px rgba(27, 22, 14, 0.22);
+  --k-glass-edge: rgba(255, 255, 255, 0.75);
+  --k-glow-1: rgba(255, 160, 100, 0.34);
+  --k-glow-2: rgba(170, 182, 255, 0.34);
+  --k-glow-3: rgba(255, 210, 110, 0.32);
+  --k-glow-4: rgba(130, 210, 196, 0.24);
   --k-shadow-pop: 0 2px 6px rgba(27, 22, 14, 0.06), 0 30px 60px -20px rgba(27, 22, 14, 0.3);
   --k-ring-focus: color-mix(in oklab, var(--k-brand) 55%, transparent);
 
@@ -129,6 +134,7 @@
   /* aliases kept for older components */
   --k-saffron: var(--k-brand);
   --k-saffron-soft: var(--k-brand-soft);
+  --k-saffron-deep: var(--k-brand-text);
   --k-forest: var(--k-good);
   --k-rust: var(--k-rose);
   --k-navy: var(--k-violet);
@@ -137,12 +143,12 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --k-bg: #0f0e0c;
-  --k-surface: #181715;
-  --k-surface-2: #1d1b19;
+  --k-bg: #0d0c0b;
+  --k-surface: #1a1816;
+  --k-surface-2: rgba(255, 255, 255, 0.035);
   --k-raised: #22201d;
-  --k-line: #2b2825;
-  --k-line-strong: #3b3732;
+  --k-line: rgba(255, 255, 255, 0.08);
+  --k-line-strong: rgba(255, 255, 255, 0.14);
   --k-ink: #f3f0ea;
   --k-muted: #a9a298;
   --k-faint: #77716a;
@@ -180,7 +186,12 @@
   --st-frame: #6f5338; --st-clock: #ebe3d4; --st-sofa: #27315c; --st-sofa-hi: #4a5590; --st-sofa-d: #1f2749;
   --st-table: #6f5338; --st-table-d: #57402a; --st-steam: rgba(255, 255, 255, 0.28);
 
-  --k-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 1px 2px rgba(0, 0, 0, 0.4);
+  --k-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 1px 2px rgba(0, 0, 0, 0.35), 0 16px 36px -20px rgba(0, 0, 0, 0.7);
+  --k-glass-edge: rgba(255, 255, 255, 0.08);
+  --k-glow-1: rgba(255, 122, 48, 0.16);
+  --k-glow-2: rgba(110, 100, 220, 0.18);
+  --k-glow-3: rgba(255, 190, 60, 0.10);
+  --k-glow-4: rgba(40, 170, 160, 0.10);
   --k-shadow-lift: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 24px 50px -20px rgba(0, 0, 0, 0.8);
   --k-shadow-pop: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 30px 70px -20px rgba(0, 0, 0, 0.85);
 }
@@ -202,11 +213,23 @@ body {
 .text-saffron { color: var(--k-brand-text); }
 
 /* ---------- surfaces ---------- */
-/* Solid card: the default surface everywhere (kept under the old .k-glass name). */
+/* Warm glass: frosted cards over a soft gradient (the default surface everywhere, under the old .k-glass name). */
 .k-glass {
-  background: var(--k-surface);
-  border: 1px solid var(--k-line);
+  background: color-mix(in oklab, var(--k-surface) 60%, transparent);
+  border: 1px solid var(--k-glass-edge);
   box-shadow: var(--k-shadow-card);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+}
+/* The app's backdrop: soft saffron, lilac, marigold and mint light behind the glass. */
+.k-app-bg {
+  position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(55% 45% at 0% 0%, var(--k-glow-1), transparent 70%),
+    radial-gradient(50% 45% at 100% 0%, var(--k-glow-2), transparent 70%),
+    radial-gradient(55% 50% at 100% 100%, var(--k-glow-3), transparent 70%),
+    radial-gradient(45% 45% at 0% 100%, var(--k-glow-4), transparent 70%),
+    var(--k-bg);
 }
 /* Real frosted glass, only for overlays: nav bars, popovers, landing chips. */
 .k-frost {
@@ -324,4 +347,178 @@ html.lenis, html.lenis body { height: auto; }
 
 @media print {
   body { background: #fff !important; color: #111 !important; }
+}
+
+/* ---------------------------------------------------------------- Landing hero bits */
+.sky-wave { animation: wave 0.9s ease-in-out infinite; transform-origin: center; }
+.sky-cta { background: #ffd25a; color: #14130f; box-shadow: 0 10px 30px -12px rgba(255, 190, 40, 0.8); transition: background 0.2s, transform 0.2s; }
+.sky-cta:hover { background: #ffdc78; transform: translateY(-1px); }
+
+/* ================================================================ Family app theme: "Slate clay"
+   Blue-grey frosted surfaces, a dark slate sidebar, teal as the brand, and soft clay tiles
+   (teal · frost · ice · lavender). Scoped to .k-app so the landing page keeps its warm look. */
+.k-app {
+  --k-bg: #c5d0da;
+  --k-surface: #eef3f7;
+  --k-surface-2: rgba(255, 255, 255, 0.42);
+  --k-raised: #f4f8fb;
+  --k-line: rgba(38, 66, 96, 0.13);
+  --k-line-strong: rgba(38, 66, 96, 0.24);
+  --k-ink: #1d2937;
+  --k-muted: #566577;
+  --k-faint: #8392a3;
+  --k-inverse: #24364a;
+  --k-on-inverse: #f1f5f9;
+  --k-brand: #2f8f93;
+  --k-brand-text: #1d6f73;
+  --k-brand-soft: #d3ebea;
+  --k-on-brand: #ffffff;
+  --k-violet: #6f72c0;
+  --k-violet-soft: #e2e3f6;
+  --k-c1: #2f8f93; --k-c2: #4a8fc4; --k-c3: #7b7fc8; --k-c4: #cf768a; --k-c5: #46a37a; --k-grid: rgba(38, 66, 96, 0.1);
+  --k-glass-edge: rgba(255, 255, 255, 0.7);
+  --k-glow-1: rgba(255, 255, 255, 0.55);
+  --k-glow-2: rgba(150, 178, 205, 0.45);
+  --k-glow-3: rgba(176, 196, 216, 0.55);
+  --k-glow-4: rgba(130, 196, 190, 0.3);
+  --k-shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 -1px 0 rgba(38, 66, 96, 0.06), 0 2px 4px rgba(30, 50, 75, 0.06), 0 18px 36px -20px rgba(30, 50, 75, 0.35);
+  --k-shadow-lift: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 24px 46px -20px rgba(30, 50, 75, 0.45);
+  --k-side: linear-gradient(180deg, #33475e 0%, #26374a 100%);
+  --k-side-ink: #e9eff5;
+  --k-side-muted: rgba(233, 239, 245, 0.62);
+  --k-banner: linear-gradient(135deg, #4a5f75 0%, #33465b 55%, #2a3a4c 100%);
+}
+[data-theme="dark"] .k-app {
+  --k-bg: #121922;
+  --k-surface: #1b2531;
+  --k-surface-2: rgba(255, 255, 255, 0.04);
+  --k-raised: #212c39;
+  --k-line: rgba(255, 255, 255, 0.08);
+  --k-line-strong: rgba(255, 255, 255, 0.15);
+  --k-ink: #eaf0f6;
+  --k-muted: #9aa8b8;
+  --k-faint: #6d7b8c;
+  --k-inverse: #e6edf4;
+  --k-on-inverse: #16202b;
+  --k-brand: #4fc2bf;
+  --k-brand-text: #74d4d1;
+  --k-brand-soft: #173335;
+  --k-on-brand: #06201f;
+  --k-violet: #a3a6f0;
+  --k-violet-soft: #232546;
+  --k-c1: #4fc2bf; --k-c2: #6aa9e0; --k-c3: #a3a6f0; --k-c4: #f08ea3; --k-c5: #5fcf95; --k-grid: rgba(255, 255, 255, 0.07);
+  --k-glass-edge: rgba(255, 255, 255, 0.07);
+  --k-glow-1: rgba(80, 130, 180, 0.18);
+  --k-glow-2: rgba(79, 194, 191, 0.10);
+  --k-glow-3: rgba(110, 114, 200, 0.14);
+  --k-glow-4: rgba(79, 194, 191, 0.08);
+  --k-shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 2px 4px rgba(0, 0, 0, 0.3), 0 18px 36px -20px rgba(0, 0, 0, 0.8);
+  --k-side: linear-gradient(180deg, #1a2532 0%, #111a24 100%);
+  --k-banner: linear-gradient(135deg, #2a3a4c 0%, #1f2c3a 60%, #18222e 100%);
+}
+.k-app { background: var(--k-bg); isolation: isolate; }
+/* soft frosted texture behind everything */
+.k-app .k-app-bg::after {
+  content: ""; position: absolute; inset: 0; opacity: 0.35; mix-blend-mode: soft-light;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.5) 1px, transparent 1.4px); background-size: 3px 3px;
+}
+/* the dark slate sidebar */
+.k-side { --k-ink: var(--k-side-ink); --k-muted: var(--k-side-muted); --k-faint: var(--k-side-muted); background: var(--k-side); color: var(--k-side-ink); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 24px 50px -20px rgba(20, 35, 55, 0.6); }
+.k-side-item { color: var(--k-side-muted); }
+.k-side-item:hover { color: var(--k-side-ink); background: rgba(255, 255, 255, 0.06); }
+.k-side-item.is-active {
+  color: #1d2937; background: linear-gradient(180deg, #eef4f8, #d5e0e8);
+  box-shadow: inset 0 1px 0 #fff, 0 6px 14px -6px rgba(0, 0, 0, 0.45);
+}
+/* the dark hero banner */
+.k-banner {
+  background: var(--k-banner); color: #f1f5f9; border-color: rgba(255, 255, 255, 0.08) !important;
+  --k-ink: #f1f5f9; --k-muted: rgba(241, 245, 249, 0.72); --k-faint: rgba(241, 245, 249, 0.5);
+  --k-line: rgba(255, 255, 255, 0.12); --k-surface: #3a4d62; --k-surface-2: rgba(255, 255, 255, 0.07); --k-brand-text: #8fdcd8;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 24px 50px -22px rgba(20, 35, 55, 0.7);
+}
+/* clay stat tiles: teal · frost · ice · lavender, in that order, in every row of numbers */
+.k-app .stagger > section.k-glass:nth-child(4n + 1) {
+  background: linear-gradient(160deg, #a6ddd5 0%, #79c2b9 100%);
+  --k-muted: #23514d; --k-faint: #2f6460; --k-line: rgba(20, 70, 66, 0.16); --k-ink: #10302d;
+}
+.k-app .stagger > section.k-glass:nth-child(4n + 3) {
+  background: linear-gradient(160deg, #f3f8fc 0%, #cfe2ef 100%);
+}
+.k-app .stagger > section.k-glass:nth-child(4n + 4) {
+  background: linear-gradient(160deg, #a8aadd 0%, #8183c6 100%);
+  --k-muted: #2b2d5c; --k-faint: #383a6d; --k-line: rgba(30, 30, 90, 0.16); --k-ink: #191a40;
+}
+[data-theme="dark"] .k-app .stagger > section.k-glass:nth-child(4n + 1) { background: linear-gradient(160deg, #24514f, #1a3c3b); --k-muted: #a9d9d4; --k-faint: #86bcb6; --k-ink: #e6f7f5; --k-line: rgba(255, 255, 255, 0.1); }
+[data-theme="dark"] .k-app .stagger > section.k-glass:nth-child(4n + 3) { background: linear-gradient(160deg, #26384a, #1d2b3a); }
+[data-theme="dark"] .k-app .stagger > section.k-glass:nth-child(4n + 4) { background: linear-gradient(160deg, #35386a, #282a52); --k-muted: #c3c5f2; --k-faint: #9fa2d8; --k-ink: #eeeffc; --k-line: rgba(255, 255, 255, 0.1); }
+/* clay buttons and pills */
+.k-app .bg-saffron { background-image: linear-gradient(180deg, color-mix(in oklab, var(--k-brand) 82%, #fff), var(--k-brand)); }
+
+/* ---------------------------------------------------------------- Health tracker cards (Health page)
+   Plain white cards with big light numbers, one sky-blue card, a lime accent and black pill buttons. */
+.k-app { --k-hcard-bg: #ffffff; }
+[data-theme="dark"] .k-app { --k-hcard-bg: #1c2633; }
+.k-hcard {
+  background: var(--k-hcard-bg); border-radius: 30px;
+  box-shadow: 0 1px 2px rgba(30, 50, 75, 0.05), 0 20px 40px -26px rgba(30, 50, 75, 0.35);
+}
+.k-hcard-sky { background: linear-gradient(160deg, #9fd2ea 0%, #7fbfe0 100%); color: #12324a; }
+[data-theme="dark"] .k-hcard-sky { background: linear-gradient(160deg, #2a5670 0%, #1d4258 100%); color: #e4f2fa; }
+.k-hcard-hero { background: linear-gradient(120deg, #eef4f1 0%, #dcebe9 45%, #cfe3ec 100%); }
+[data-theme="dark"] .k-hcard-hero { background: linear-gradient(120deg, #1e2a36 0%, #20313a 50%, #1d3240 100%); }
+
+/* clay tints also apply when a tile is wrapped (overview focus tiles) */
+.k-app .stagger > :nth-child(4n + 1) > section.k-glass { background: linear-gradient(160deg, #a6ddd5 0%, #79c2b9 100%); --k-muted: #23514d; --k-faint: #2f6460; --k-line: rgba(20, 70, 66, 0.16); --k-ink: #10302d; }
+.k-app .stagger > :nth-child(4n + 3) > section.k-glass { background: linear-gradient(160deg, #f3f8fc 0%, #cfe2ef 100%); }
+.k-app .stagger > :nth-child(4n + 4) > section.k-glass { background: linear-gradient(160deg, #a8aadd 0%, #8183c6 100%); --k-muted: #2b2d5c; --k-faint: #383a6d; --k-line: rgba(30, 30, 90, 0.16); --k-ink: #191a40; }
+[data-theme="dark"] .k-app .stagger > :nth-child(4n + 1) > section.k-glass { background: linear-gradient(160deg, #24514f, #1a3c3b); --k-muted: #a9d9d4; --k-faint: #86bcb6; --k-ink: #e6f7f5; --k-line: rgba(255, 255, 255, 0.1); }
+[data-theme="dark"] .k-app .stagger > :nth-child(4n + 3) > section.k-glass { background: linear-gradient(160deg, #26384a, #1d2b3a); }
+[data-theme="dark"] .k-app .stagger > :nth-child(4n + 4) > section.k-glass { background: linear-gradient(160deg, #35386a, #282a52); --k-muted: #c3c5f2; --k-faint: #9fa2d8; --k-ink: #eeeffc; --k-line: rgba(255, 255, 255, 0.1); }
+.k-focusable > section { transition: transform 0.25s, box-shadow 0.25s; }
+.k-focusable:hover > section { transform: translateY(-3px); box-shadow: var(--k-shadow-lift); }
+
+/* ---------------------------------------------------------------- Wellbeing ("calm" cards)
+   Thick white frames, soft aurora colours for her six areas, a dotted greeting card and a glowing orb. */
+.k-frame { background: var(--k-hcard-bg); border-radius: 30px; padding: 6px; box-shadow: 0 1px 2px rgba(30, 50, 75, 0.05), 0 22px 44px -26px rgba(30, 50, 75, 0.4); }
+.k-dotted { background-color: var(--k-surface-2); background-image: radial-gradient(color-mix(in oklab, var(--k-ink) 10%, transparent) 1px, transparent 1.3px); background-size: 12px 12px; }
+.k-aurora { background-size: 140% 140%; animation: k-aurora-drift 24s ease-in-out infinite alternate; }
+.k-aurora::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 45%, rgba(255, 255, 255, 0.55)); pointer-events: none; }
+.k-aurora > * { position: relative; z-index: 1; }
+@keyframes k-aurora-drift { from { background-position: 0% 0%; } to { background-position: 100% 100%; } }
+/* One quiet family: a pale slate base, with a single soft tint per area from the app palette. */
+.k-aurora { --k-au-base-1: #eef3f6; --k-au-base-2: #d9e5ec; }
+[data-theme="dark"] .k-aurora { --k-au-base-1: #263443; --k-au-base-2: #1d2936; filter: none; }
+.k-aurora-mood, .k-aurora-sleep, .k-aurora-appetite, .k-aurora-social, .k-aurora-activity, .k-aurora-pain {
+  background-image: radial-gradient(80% 90% at 15% 10%, color-mix(in oklab, var(--k-au-tint) 42%, transparent), transparent 70%), linear-gradient(160deg, var(--k-au-base-1), var(--k-au-base-2));
+}
+.k-aurora-mood { --k-au-tint: #8fcfca; }
+.k-aurora-sleep { --k-au-tint: #a9bfd8; }
+.k-aurora-appetite { --k-au-tint: #b5d3c0; }
+.k-aurora-social { --k-au-tint: #b7b9e2; }
+.k-aurora-activity { --k-au-tint: #9fd1c0; }
+.k-aurora-pain { --k-au-tint: #c2cfe0; }
+.k-aurora::after { background: none; }
+/* Every card on the Wellbeing page shares one surface. */
+.k-wb .k-frame > *, .k-wb .k-dotted { background-color: var(--k-hcard-bg); }
+.k-wb .k-frame > .k-aurora { background-color: transparent; }
+.k-wb .k-glass { background: var(--k-hcard-bg); border-color: transparent; border-radius: 30px; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 0 1px 2px rgba(30, 50, 75, 0.05), 0 22px 44px -26px rgba(30, 50, 75, 0.4); }
+.k-wb .k-glass li:not(.k-insight) { background: var(--k-surface-2); }
+.k-insight .mt-auto { margin-top: auto; }
+.k-insight > div:last-child > div:last-child { margin-top: auto; }
+.k-insight h3 + p { margin-bottom: 0.9rem; }
+.k-orb { display: inline-block; animation: k-orb-breathe 5s ease-in-out infinite; }
+.k-orb-warm { background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.85) 0, transparent 28%), radial-gradient(circle at 55% 60%, #ff9a7a, #e2503f 72%); box-shadow: 0 14px 34px -8px rgba(226, 80, 63, 0.55); }
+.k-orb-calm { background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.85) 0, transparent 28%), radial-gradient(circle at 55% 60%, #8fd6d0, #2f8f93 72%); box-shadow: 0 14px 34px -8px rgba(47, 143, 147, 0.55); }
+.k-orb-cool { background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.85) 0, transparent 28%), radial-gradient(circle at 55% 60%, #b7b6f2, #6f72c0 72%); box-shadow: 0 14px 34px -8px rgba(111, 114, 192, 0.55); }
+@keyframes k-orb-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+
+/* Area cards coloured by how she is doing: a clean, light wash of the level colour (no grey base). */
+.k-aurora.k-aurora-level {
+  background-image: radial-gradient(90% 100% at 10% 0%, color-mix(in oklab, var(--k-au-tint) 38%, transparent), transparent 75%),
+    linear-gradient(160deg, color-mix(in oklab, var(--k-au-tint) 14%, #ffffff), color-mix(in oklab, var(--k-au-tint) 30%, #ffffff));
+}
+[data-theme="dark"] .k-aurora.k-aurora-level {
+  background-image: radial-gradient(90% 100% at 10% 0%, color-mix(in oklab, var(--k-au-tint) 34%, transparent), transparent 75%),
+    linear-gradient(160deg, color-mix(in oklab, var(--k-au-tint) 16%, #1c2633), color-mix(in oklab, var(--k-au-tint) 28%, #1c2633));
 }
