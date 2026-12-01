@@ -21,6 +21,7 @@
     "ask-family": "tsx scripts/ask-family.ts",
     "setup:elevenlabs": "tsx scripts/setup-elevenlabs.ts",
     "setup:twilio": "tsx scripts/setup-twilio.ts",
+    "watch:pair": "pnpm --filter @kaiseho/server exec tsx --env-file-if-exists=.env src/tools/watchPair.ts",
     "whack": "node tools/whackiest/cli.mjs",
     "test:tools": "node --test \"tools/whackiest/test/*.test.mjs\"",
     "prepare": "node tools/whackiest/cli.mjs install"

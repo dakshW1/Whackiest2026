@@ -4,6 +4,8 @@
 1. **Pre-commit hooks** that understand staged changes, classify them with the wHACKiest convention and suggest a message you review.
 2. **A GitHub Action** that writes and maintains a README specific to the project.
 
+> **Judges:** start with the plain-language [guide for judges](brownie-challenge-guide.md). It explains each keyword and each demo step.
+
 Both are built into this repository and run on every commit and push. The code is in [`tools/whackiest/`](../tools/whackiest/), and its how-to is in [`tools/whackiest/README.md`](../tools/whackiest/README.md).
 
 ## How the challenge's requirements are covered
@@ -23,7 +25,23 @@ Both are built into this repository and run on every commit and push. The code i
 | Runs automatically on relevant pushes | `.github/workflows/readme.yml`, filtered to code, manifest, doc and config changes | Action |
 | Works across repositories | No dependencies; a reusable composite action (`uses: shouryez/Whackiest2026/tools/whackiest@main`); 25 tests across AI, fintech, dev-tool and web fixtures | `action.yml`, `test/` |
 
-## Demo script (about 3 minutes)
+## Live demo (about 2 minutes): one command, three steps
+
+```bash
+pnpm whack demo
+```
+
+It makes a throwaway git repository in a temp folder with our real hooks, makes real commits there, and shows only the results. Press Enter between steps. Nothing in this repository changes, and the temp folder is deleted at the end, even on Ctrl+C. `--auto` runs it without pauses.
+
+| Step | The challenge asked | What the screen shows |
+|---|---|---|
+| 1 · Commit messages that write themselves | Classify staged changes and write the message | A new feature file → `whack` and its message, committed. Your own words get the right prefix (`unbreak: handle an empty festival name`). "added stuff" is blocked. |
+| 2 · Tricky changes | Handle ambiguous and multi-category changes | A component and a doc together → "whack 48% vs scribble 46%, mixed change" → split into a `whack` and a `scribble` commit |
+| 3 · A README for this project | A GitHub Action that writes a fitting README on every push | Project type with evidence (AI / ML + web app), the sections it writes, the hand-written sections it keeps, and the Action link |
+
+Afterwards, open the Action link it prints, and the README on GitHub (press **Raw** to show the `whackiest:auto` markers).
+
+## Example outputs
 
 ### 1. A feature commit, suggested and approved in the editor
 
@@ -107,6 +125,7 @@ On the first push, the Action read `whackiest.json` and the repo and decided: **
 ```bash
 pnpm install                 # installs the hooks (core.hooksPath=.githooks)
 git add -A && git commit     # see the suggestion in your editor
+pnpm whack demo              # the 2-minute showcase in a throwaway repo
 pnpm whack                   # interactive commit, with [s]plit for mixed changes
 pnpm whack history 15        # re-read the last 15 commits
 pnpm whack readme            # print the README the Action would write

@@ -24,6 +24,7 @@ import { kaisehoPostCall, startPurgeJob } from "./packs/kaiseho/postcall";
 import { DEMO, seedDemo } from "./packs/kaiseho/seed";
 import { getRepo } from "./repo";
 import { SqliteRepo } from "./repo/sqliteRepo";
+import { watchApi, watchWebhook } from "./routes/watch";
 import { readAudio } from "./engine/tts";
 import { startDigestTicker } from "./packs/kaiseho/digest";
 import { initJobs } from "./packs/kaiseho/jobs";
@@ -105,6 +106,7 @@ app.post("/webhooks/elevenlabs", async (c) => {
   return c.json(r.body, r.status as 200);
 });
 app.route("/webhooks/telegram", telegramRoutes);
+app.route("/webhooks/health", watchWebhook);
 app.route("/twilio", twilioRoutes);
 app.get("/media/clips/:file", clipRoute);
 
@@ -174,6 +176,7 @@ app.get("/media/voice/:file", familyAuth, async (c) => {
 app.use("/api/*", cors({ origin: (o) => o ?? "*", allowHeaders: ["Authorization", "Content-Type"], allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] }));
 app.use("/api/*", async (c, next) => (c.req.method === "OPTIONS" ? next() : familyAuth(c, next)));
 app.route("/api", api);
+app.route("/api", watchApi);
 
 app.notFound((c) => c.json({ error: "not found" }, 404));
 app.onError((err, c) => {
