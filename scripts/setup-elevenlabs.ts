@@ -216,11 +216,13 @@ async function adoptByName(envKey: string, name: string) {
   }
 }
 
-/** On updates, keep the LLM / TTS model chosen in the dashboard unless overridden via env. */
+/** On updates, keep the LLM, voice and TTS model chosen in the dashboard unless overridden via env. */
 function keepDashboardChoices(cfg: Record<string, any>, existing: Record<string, any> | null) {
   if (!existing) return cfg;
   const out = structuredClone(cfg);
   if (!LLM_OVERRIDE && existing.agent?.prompt?.llm) out.agent.prompt.llm = existing.agent.prompt.llm;
+  // A voice picked in the ElevenLabs dashboard (e.g. Monika for Saathi) survives re-runs; RESET_VOICES=1 re-applies .env voices.
+  if (!process.env.RESET_VOICES && existing.tts?.voice_id && out.tts) out.tts.voice_id = existing.tts.voice_id;
   // The multilingual team model always wins (English-only models can't switch languages).
   if (!TTS_OVERRIDE && existing.tts?.model_id && out.tts?.model_id !== TEAM_TTS) out.tts.model_id = existing.tts.model_id;
   return out;
