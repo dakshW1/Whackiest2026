@@ -10,22 +10,21 @@ const eq = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from
 
 /**
  * POST /webhooks/health: the Life Dashboard Companion app (Health Connect) sends watch data here.
- * Auth: the app's per-address header "Authorization: Bearer <HEALTH_SYNC_TOKEN>". Optional extra:
- * its HMAC signing secret (HEALTH_SYNC_SECRET) → "X-Signature: sha256=<hex>" over the raw body.
+ * Auth (either): the HMAC signature of a QR-paired app (HEALTH_SYNC_SECRET, `pnpm watch:pair`), or the
+ * per-address header "Authorization: Bearer <HEALTH_SYNC_TOKEN>" typed into the app. X-Signature = sha256=<hex> of the raw body.
  * Any 2xx = delivered (the app then moves on); 400 = refused and not retried.
  */
 export const watchWebhook = new Hono();
 watchWebhook.post("/", async (c) => {
-  const token = env.HEALTH_SYNC_TOKEN;
-  if (!token) return c.json({ error: "watch sync is not set up on this server (HEALTH_SYNC_TOKEN)" }, 503);
-  const given = (c.req.header("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
-  if (!eq(given, token)) return c.json({ error: "unauthorized" }, 401);
-
+  const token = env.HEALTH_SYNC_TOKEN, secret = env.HEALTH_SYNC_SECRET?.trim();
+  if (!token && !secret) return c.json({ error: "watch sync is not set up on this server (HEALTH_SYNC_TOKEN or HEALTH_SYNC_SECRET)" }, 503);
   const raw = await c.req.text();
-  if (env.HEALTH_SYNC_SECRET) {
-    const want = `sha256=${createHmac("sha256", env.HEALTH_SYNC_SECRET.trim()).update(raw).digest("hex")}`;
-    if (!eq((c.req.header("x-signature") ?? "").toLowerCase(), want)) return c.json({ error: "bad signature" }, 401);
-  }
+  // Either proof is enough: the HMAC signature a QR-paired app sends, or the Bearer header typed by hand.
+  const sig = (c.req.header("x-signature") ?? "").toLowerCase();
+  const signed = Boolean(secret && sig && eq(sig, `sha256=${createHmac("sha256", secret).update(raw).digest("hex")}`));
+  const given = (c.req.header("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
+  const bearer = Boolean(token && given && eq(given, token));
+  if (!signed && !bearer) return c.json({ error: "unauthorized" }, 401);
   let body: Record<string, unknown>;
   try { body = JSON.parse(raw); } catch { return c.json({ error: "not JSON" }, 400); }
   if (!body || typeof body !== "object" || Array.isArray(body)) return c.json({ error: "expected a JSON object" }, 400);
@@ -53,5 +52,5 @@ watchApi.get("/elders/:id/watch", async (c) => {
   if (!elder) return c.json({ error: "not found" }, 404);
   const days = Math.min(60, Math.max(1, Number(c.req.query("days")) || 14));
   const list = await watchSummaries(elder, days);
-  return c.json({ connected: Boolean(env.HEALTH_SYNC_TOKEN), days: list, context: (await watchContextLine(elder)) ?? null });
+  return c.json({ connected: Boolean(env.HEALTH_SYNC_TOKEN || env.HEALTH_SYNC_SECRET), days: list, context: (await watchContextLine(elder)) ?? null });
 });
