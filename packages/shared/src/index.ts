@@ -309,7 +309,7 @@ export interface Vital {
   date: string;
   measuredAt: string;
   status: "normal" | "high" | "low" | "very_high" | "very_low";
-  source: "voice" | "family";
+  source: "voice" | "family" | "watch";
   callId?: string;
 }
 
@@ -687,6 +687,43 @@ export interface LabTest {
 }
 export interface FastDay { elderId: string; date: string; occasion?: string; source: "voice" | "family"; toldFamily: boolean; createdAt: string }
 /** A structured symptom check by Sehat Didi (no diagnosis): what she said and the red flags found. */
+/**
+ * One day of smartwatch data for an elder: Galaxy Watch → Samsung Health → Android Health Connect →
+ * the Life Dashboard app's webhook → POST /webhooks/health. Every field is keyed so a re-sent record
+ * overwrites itself (heart rate by minute, sleep and steps by Health Connect record id).
+ */
+export interface WatchDay {
+  elderId: string;
+  /** Her local date. */
+  date: string;
+  /** Daily step total from Health Connect (already de-duplicated across phone and watch). */
+  steps?: number;
+  /** Step records by id, used only when no daily total was sent. */
+  stepRecords?: Record<string, number>;
+  distanceM?: number;
+  /** Heart rate by local minute of the day ("0-1439") → bpm. */
+  hr?: Record<string, number>;
+  restingHr?: number;
+  /** Sleep sessions by record id, filed under the day she woke up. */
+  sleep?: Record<string, { start: string; end: string; minutes: number; stages: Partial<Record<"awake" | "light" | "deep" | "rem" | "sleeping" | "unknown", number>> }>;
+  updatedAt: string;
+}
+/** What the dashboard and the call context read: one day, summarised. */
+export interface WatchDaySummary {
+  date: string;
+  steps?: number;
+  restingHr?: number;
+  avgHr?: number;
+  minHr?: number;
+  maxHr?: number;
+  /** 24 hourly averages (null when no reading that hour). */
+  hourlyHr: (number | null)[];
+  sleepMinutes?: number;
+  sleepStages?: Partial<Record<"awake" | "light" | "deep" | "rem", number>>;
+  bedtime?: string;
+  wakeTime?: string;
+}
+
 export interface HealthCheck {
   elderId: string;
   checkId: string;
@@ -793,7 +830,7 @@ export type LiveEventType =
   | "alert.created" | "alert.notified" | "alert.acked"
   | "summary.ready" | "digest.ready" | "briefing.calling" | "demo.reset"
   | "nudge.created" | "family_call.logged" | "schedule.updated" | "message.queued" | "appointment.updated" | "need.updated" | "vital.logged"
-  | "story.saved" | "game.logged" | "errand.updated"
+  | "story.saved" | "game.logged" | "errand.updated" | "watch.synced"
   | "automation.ran" | "advisory.set" | "bill.updated" | "plan.updated" | "brief.ready"
   | "bridge.updated" | "agent.switched" | "checkin.logged" | "household.updated" | "lab.updated";
 

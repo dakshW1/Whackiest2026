@@ -4,7 +4,7 @@ import {
   type QueryCommandInput,
 } from "@aws-sdk/lib-dynamodb";
 import type {
-  Alert, Audit, Call, CheckIn, Appointment, Consent, Digest, Elder, Family, FamilyCall, Medication, MedLog, Member, Memory, Message, Need, Nudge, Occasion, Reminder, Turn, Vital, Story, StoryAsk, GameResult, Vendor, Errand, Automation, DayAdvisory, Bill, FamilyPlan, FamilyBrief, Bridge, HouseholdService, ServiceLog, HisaabPayment, LabTest, FastDay, HealthCheck,
+  Alert, Audit, Call, CheckIn, Appointment, Consent, Digest, Elder, Family, FamilyCall, Medication, MedLog, Member, Memory, Message, Need, Nudge, Occasion, Reminder, Turn, Vital, Story, StoryAsk, GameResult, Vendor, Errand, Automation, DayAdvisory, Bill, FamilyPlan, FamilyBrief, Bridge, HouseholdService, ServiceLog, HisaabPayment, LabTest, FastDay, HealthCheck, WatchDay,
 } from "@kaiseho/shared";
 import { env } from "../env";
 import type { Repo } from "./index";
@@ -161,6 +161,9 @@ export class DynamoRepo implements Repo {
   async listFastDays(elderId: string) { return (await this.byPrefix<FastDay>(`ELDER#${elderId}`, "FAST#")).sort((a, b) => a.date.localeCompare(b.date)); }
   async putHealthCheck(h: HealthCheck) { await this.put({ pk: `ELDER#${h.elderId}`, sk: `HCHECK#${h.checkId}`, _t: "hcheck" }, h); }
   async listHealthChecks(elderId: string) { return (await this.byPrefix<HealthCheck>(`ELDER#${elderId}`, "HCHECK#")).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); }
+  async putWatchDay(w: WatchDay) { await this.put({ pk: `ELDER#${w.elderId}`, sk: `WATCH#${w.date}`, _t: "watch" }, w); }
+  async getWatchDay(elderId: string, date: string) { return (await this.byPrefix<WatchDay>(`ELDER#${elderId}`, `WATCH#${date}`)).find((w) => w.date === date); }
+  async listWatchDays(elderId: string, since?: string) { return (await this.byPrefix<WatchDay>(`ELDER#${elderId}`, "WATCH#")).filter((w) => !since || w.date >= since).sort((a, b) => a.date.localeCompare(b.date)); }
   async putNeed(n: Need) { await this.put({ pk: `ELDER#${n.elderId}`, sk: `NEED#${n.needId}`, _t: "need" }, n); }
   async getNeed(elderId: string, needId: string) { return this.get<Need>(`ELDER#${elderId}`, `NEED#${needId}`); }
   async listNeeds(elderId: string) { return (await this.byPrefix<Need>(`ELDER#${elderId}`, "NEED#")).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); }

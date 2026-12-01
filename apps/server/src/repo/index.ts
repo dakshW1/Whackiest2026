@@ -1,5 +1,5 @@
 import type {
-  Alert, Audit, Call, CheckIn, Appointment, Consent, Digest, Elder, Family, FamilyCall, Medication, MedLog, Member, Memory, Message, Need, Nudge, Occasion, Vital, Reminder, Turn, Story, StoryAsk, GameResult, Vendor, Errand, Automation, DayAdvisory, Bill, FamilyPlan, FamilyBrief, Bridge, HouseholdService, ServiceLog, HisaabPayment, LabTest, FastDay, HealthCheck,
+  Alert, Audit, Call, CheckIn, Appointment, Consent, Digest, Elder, Family, FamilyCall, Medication, MedLog, Member, Memory, Message, Need, Nudge, Occasion, Vital, Reminder, Turn, Story, StoryAsk, GameResult, Vendor, Errand, Automation, DayAdvisory, Bill, FamilyPlan, FamilyBrief, Bridge, HouseholdService, ServiceLog, HisaabPayment, LabTest, FastDay, HealthCheck, WatchDay,
 } from "@kaiseho/shared";
 import { env } from "../env";
 import { DynamoRepo } from "./dynamoRepo";
@@ -116,6 +116,10 @@ export interface Repo {
   listFastDays(elderId: string): Promise<FastDay[]>;
   putHealthCheck(h: HealthCheck): Promise<void>;
   listHealthChecks(elderId: string): Promise<HealthCheck[]>;
+  // smartwatch days (Health Connect via the Life Dashboard webhook)
+  putWatchDay(d: WatchDay): Promise<void>;
+  getWatchDay(elderId: string, date: string): Promise<WatchDay | undefined>;
+  listWatchDays(elderId: string, sinceDate?: string): Promise<WatchDay[]>;
 
   // memories
   putMemory(m: Memory): Promise<void>;

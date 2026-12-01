@@ -68,6 +68,12 @@ const EnvSchema = z.object({
   DIGEST_AUDIO: bool.default("false"),
   /** Local files (digest MP3s) until S3 in Phase 4. */
   DATA_DIR: z.string().default(".data"),
+  /** Smartwatch sync (Life Dashboard app → POST /webhooks/health): the app sends "Authorization: Bearer <token>". Unset = off. */
+  HEALTH_SYNC_TOKEN: z.string().optional(),
+  /** Optional: the app's HMAC signing secret (X-Signature: sha256=…). */
+  HEALTH_SYNC_SECRET: z.string().optional(),
+  /** Whose watch it is. */
+  HEALTH_SYNC_ELDER: z.string().default("eld_lakshmi"),
   /** Weekly digest time (elder's local time). */
   DIGEST_DAY: z.coerce.number().int().min(0).max(6).default(0),
   DIGEST_TIME: z.string().default("20:00"),
