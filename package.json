@@ -12,7 +12,7 @@
     "dev": "pnpm -r --parallel --filter ./apps/* dev",
     "dev:server": "pnpm --filter @kaiseho/server dev",
     "dev:dashboard": "pnpm --filter @kaiseho/dashboard dev",
-    "tunnel": "cloudflared tunnel --url http://localhost:8787",
+    "tunnel": "cloudflared tunnel --protocol http2 --url http://localhost:8787",
     "seed": "tsx scripts/seed-demo.ts",
     "simulate": "tsx scripts/simulate-call.ts",
     "eval:scam": "tsx scripts/eval-scam.ts",
