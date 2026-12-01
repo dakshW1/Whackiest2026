@@ -52,7 +52,7 @@
 **For the coding assistant**
 - Read this whole file before writing code. Then implement the phases in [Section 17](#17-build-phases) **in order**, one phase per session, and stop at each phase's acceptance criteria.
 - Language: **TypeScript everywhere** (Node 20+). Use `zod` for every external input (tool args, webhooks, API bodies).
-- Keep every storage call behind a `Repo` interface with two implementations: `MemoryRepo` (default for local dev and the first demo) and `DynamoRepo` (AWS). Switch with `DATA_STORE=memory|dynamo`.
+- Keep every storage call behind a `Repo` interface with three implementations: `SqliteRepo` (default: one file on disk via Node's built-in `node:sqlite`, survives restarts), `MemoryRepo` (tests) and `DynamoRepo` (AWS). Switch with `DATA_STORE=sqlite|memory|dynamo`; the SQLite file is `apps/server/.data/kaiseho.db` (git-ignored).
 - Every MCP tool must: validate input with zod → check family/elder scope → check risk tier → do the work → write an audit event → emit a live event → return a **short** text result (under ~400 characters). Voice latency matters.
 - Never log or store raw OTPs, Aadhaar, PAN, card or bank numbers. Run `redactPII()` on every transcript, memory and tool argument before storing.
 - Third-party API shapes (ElevenLabs, Twilio, Bedrock, MCP SDK) change. Where this plan gives a request shape, **verify it against the docs linked in [Section 24](#24-docs-and-sources)** before relying on it.
@@ -905,7 +905,7 @@ kaiseho/
 # Core
 PUBLIC_BASE_URL=https://xxxx.trycloudflare.com      # server's public URL (tunnel in dev, AWS in prod)
 DASHBOARD_URL=https://kaiseho.vercel.app
-DATA_STORE=memory                                    # memory | dynamo
+DATA_STORE=sqlite                                    # sqlite | memory | dynamo
 DEMO_MODE=true
 INTERNAL_TOKEN=change-me
 MCP_AGENT_TOKEN=change-me

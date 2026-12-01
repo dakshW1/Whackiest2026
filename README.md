@@ -12,7 +12,7 @@ It runs on **Ek Call**, a phone-native MCP agent engine: **one MCP server, two d
 
 Safety rules (risk tiers, PII redaction, audit) are enforced **in the server, not in the prompt**. No tool can touch money, OTPs or IDs.
 
-<!-- whackiest:auto at-a-glance hash=3950da9d03 -->
+<!-- whackiest:auto at-a-glance hash=271b8d4583 -->
 ## At a glance
 
 > **Problem.** Elderly parents in India often live alone while their children work in other cities. Weekly calls hide skipped medicines, worsening pain, loneliness and phone scams, and most elder-care apps need a smartphone they don't use. KaiseHo makes one consented AI phone call a day on any phone, in the parent's language, and turns it into MCP tools the family's AI assistant and dashboard can use.
@@ -24,8 +24,8 @@ Safety rules (risk tiers, PII redaction, audit) are enforced **in the server, no
 | Stack | Next.js, React, Tailwind CSS, TypeScript, Amazon Bedrock, Model Context Protocol (MCP), Hono, ElevenLabs voice agents, Twilio telephony |
 | MCP endpoints | `/mcp/agent`, `/mcp/clinic`, `/mcp/errand`, `/mcp/family` · 113 tools |
 | App pages | 25 (`/`, `/alerts`, `/app`, `/app/alerts`, `/app/audit`, `/app/automations`, …) |
-| Tests | 241 test cases in 21 files |
-| Size | 228 files · 4 packages |
+| Tests | 245 test cases in 22 files |
+| Size | 230 files · 4 packages |
 <!-- /whackiest:auto -->
 
 ## Pitch deck
@@ -49,7 +49,7 @@ flowchart LR
 ```
 
 ## Run it (2 minutes)
-Needs Node 20+ and pnpm.
+Needs Node 22.13+ (for the built-in SQLite) and pnpm.
 ```bash
 pnpm i
 cp apps/server/.env.example apps/server/.env          # optional: add Telegram / ElevenLabs keys
@@ -58,6 +58,7 @@ pnpm dev                 # server :8787 (seeds Lakshmi Amma's demo family) + das
 pnpm simulate            # plays a scripted check-in call through the real MCP endpoint
 ```
 Open http://localhost:3000 to watch tool calls, the scam check and alerts arrive live.
+Everything is saved in `apps/server/.data/kaiseho.db`, a SQLite file (git-ignored), so readings, calls and errands survive a restart. The demo family is loaded only when the database is empty; **Reset** in Live Ops wipes it and reloads the demo. Set `DATA_STORE=memory` to keep nothing on disk.
 Without a `.env`, the dev tokens are `dev-agent-token`, `dev-family-token` and `dev-internal-token`. If you set your own `FAMILY_TOKEN_DEMO`, put the same value in the dashboard's `NEXT_PUBLIC_FAMILY_TOKEN`.
 
 **Talk to it for real (ElevenLabs browser call):** `pnpm tunnel`, then follow [`agent/kaiseho-caller.config.md`](agent/kaiseho-caller.config.md). It covers the prompt, the MCP server URL and token, and the dynamic-variable defaults.
@@ -164,10 +165,10 @@ Model and voice settings come from `ELEVENLABS_API_KEY`, `ELEVENLABS_TTS_MODEL`,
 - `npm run eval:scam`: `tsx scripts/eval-scam.ts`
 <!-- /whackiest:auto -->
 
-<!-- whackiest:auto evaluation hash=06f116bfc2 -->
+<!-- whackiest:auto evaluation hash=5a8201c69e -->
 ## Evaluation
 
-- **241 automated test cases** in 21 files (Vitest)
+- **245 automated test cases** in 22 files (Vitest)
 - `pnpm eval:scam`: `tsx scripts/eval-scam.ts`
 - `pnpm test`: `pnpm --filter @kaiseho/server test`
 - `pnpm test:tools`: `node --test "tools/whackiest/test/*.test.mjs"`

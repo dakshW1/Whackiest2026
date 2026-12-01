@@ -11,6 +11,12 @@ import { filterForFamily, todayView } from "../src/packs/kaiseho/views";
 import { setRepo, type Repo } from "../src/repo";
 import { DynamoRepo } from "../src/repo/dynamoRepo";
 import { MemoryRepo } from "../src/repo/memoryRepo";
+import { SqliteRepo } from "../src/repo/sqliteRepo";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const sqliteFile = join(mkdtempSync(join(tmpdir(), "kaiseho-")), "contract.db");
 
 /**
  * Same contract for both storage engines: MemoryRepo (demo) and DynamoRepo (AWS),
@@ -40,6 +46,7 @@ afterAll(async () => {
 const engines: [string, () => Repo][] = [
   ["MemoryRepo", () => new MemoryRepo()],
   ["DynamoRepo", () => new DynamoRepo({ table: "kaiseho_test", endpoint })],
+  ["SqliteRepo", () => new SqliteRepo(sqliteFile)],
 ];
 
 describe.each(engines)("%s", (_name, make) => {

@@ -1,6 +1,6 @@
 /**
  * Scheduler (plan.md Section 16). Phase 4 swaps this for EventBridge Scheduler; locally
- * (DATA_STORE=memory) it is setTimeout/setInterval so the demo never depends on AWS.
+ * (DATA_STORE=memory or sqlite) it is setTimeout/setInterval so the demo never depends on AWS.
  */
 const timers = new Map<string, NodeJS.Timeout>();
 

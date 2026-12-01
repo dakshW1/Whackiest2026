@@ -3,7 +3,10 @@ import type {
 } from "@kaiseho/shared";
 import type { Repo } from "./index";
 
-/** In-process store with the same shapes as the DynamoDB tables. Data is lost on restart. */
+/**
+ * In-process store with the same shapes as the DynamoDB tables. Data is lost on restart unless
+ * SqliteRepo wraps it: every collection is a Map, so SqliteRepo can persist each one generically.
+ */
 export class MemoryRepo implements Repo {
   private families = new Map<string, Family>();
   private members = new Map<string, Member>(); // key familyId#memberId
@@ -15,13 +18,13 @@ export class MemoryRepo implements Repo {
   private memories = new Map<string, Memory>(); // elderId#memoryId
   private alerts = new Map<string, Alert>();
   private messages = new Map<string, Message>(); // elderId#messageId
-  private audit: Audit[] = [];
+  private audit = new Map<string, Audit>(); // elderId#sk, insertion order = time order
   private turns = new Map<string, Turn[]>(); // callId -> turns
-  private consents: Consent[] = [];
+  private consents = new Map<string, Consent>(); // elderId#consentId
   private reminders = new Map<string, Reminder>();
-  private familyCalls: FamilyCall[] = [];
+  private familyCalls = new Map<string, FamilyCall>(); // id
   private nudges = new Map<string, Nudge>();
-  private digests: Digest[] = [];
+  private digests = new Map<string, Digest>(); // digestId
   private appointments = new Map<string, Appointment>();
   private occasions = new Map<string, Occasion>(); // familyId#occasionId
   private vitals = new Map<string, Vital>();
@@ -85,14 +88,14 @@ export class MemoryRepo implements Repo {
     return n;
   }
 
-  async putConsent(c: Consent) { this.consents.push(c); }
-  async getLatestConsent(elderId: string) { return this.consents.filter((c) => c.elderId === elderId).at(-1); }
+  async putConsent(c: Consent) { this.consents.set(`${c.elderId}#${c.consentId}`, c); }
+  async getLatestConsent(elderId: string) { return [...this.consents.values()].filter((c) => c.elderId === elderId).at(-1); }
   async putReminder(r: Reminder) { this.reminders.set(r.reminderId, r); }
   async listReminders(elderId: string) { return [...this.reminders.values()].filter((r) => r.elderId === elderId); }
-  async putFamilyCall(f: FamilyCall) { this.familyCalls.push(f); }
-  async listFamilyCalls(elderId: string, since?: string) { return this.familyCalls.filter((f) => f.elderId === elderId && (!since || f.at >= since)); }
+  async putFamilyCall(f: FamilyCall) { this.familyCalls.set(f.id, f); }
+  async listFamilyCalls(elderId: string, since?: string) { return [...this.familyCalls.values()].filter((f) => f.elderId === elderId && (!since || f.at >= since)); }
   async putNudge(n: Nudge) { this.nudges.set(n.nudgeId, n); }
-  async putDigest(d: Digest) { this.digests = this.digests.filter((x) => x.digestId !== d.digestId); this.digests.push(d); }
+  async putDigest(d: Digest) { this.digests.delete(d.digestId); this.digests.set(d.digestId, d); }
   async putVital(v: Vital) { this.vitals.set(v.vitalId, v); }
   async listVitals(elderId: string, sinceDate?: string) {
     return [...this.vitals.values()].filter((v) => v.elderId === elderId && (!sinceDate || v.date >= sinceDate)).sort((a, b) => a.measuredAt.localeCompare(b.measuredAt));
@@ -149,7 +152,7 @@ export class MemoryRepo implements Repo {
   async putAppointment(a: Appointment) { this.appointments.set(a.appointmentId, a); }
   async getAppointment(elderId: string, id: string) { const a = this.appointments.get(id); return a?.elderId === elderId ? a : undefined; }
   async listAppointments(elderId: string) { return [...this.appointments.values()].filter((a) => a.elderId === elderId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); }
-  async listDigests(elderId: string) { return this.digests.filter((d) => d.elderId === elderId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); }
+  async listDigests(elderId: string) { return [...this.digests.values()].filter((d) => d.elderId === elderId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); }
   async listNudges(elderId: string) {
     return [...this.nudges.values()].filter((n) => n.elderId === elderId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
@@ -170,8 +173,11 @@ export class MemoryRepo implements Repo {
     return [...this.messages.values()].filter((m) => m.elderId === elderId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 
-  async putAudit(a: Audit) { this.audit.push(a); if (this.audit.length > 5000) this.audit.shift(); }
-  async listAudit(elderId: string) { return this.audit.filter((a) => a.elderId === elderId).slice().reverse(); }
+  async putAudit(a: Audit) {
+    this.audit.set(`${a.elderId}#${a.sk}`, a);
+    if (this.audit.size > 5000) this.audit.delete(this.audit.keys().next().value!);
+  }
+  async listAudit(elderId: string) { return [...this.audit.values()].filter((a) => a.elderId === elderId).reverse(); }
 
   async deleteFamilyData(familyId: string) {
     const elderIds = new Set((await this.listEldersByFamily(familyId)).map((e) => e.elderId));
@@ -180,13 +186,13 @@ export class MemoryRepo implements Repo {
     };
     dropByElder(this.meds); dropByElder(this.medLogs); dropByElder(this.checkIns); dropByElder(this.calls);
     dropByElder(this.memories); dropByElder(this.messages); dropByElder(this.elders);
-    this.audit = this.audit.filter((a) => !elderIds.has(a.elderId));
+    dropByElder(this.audit);
     for (const [k, ts] of this.turns) if (ts[0] && elderIds.has(ts[0].elderId)) this.turns.delete(k);
-    this.consents = this.consents.filter((c) => !elderIds.has(c.elderId));
+    dropByElder(this.consents);
     for (const [k, r] of this.reminders) if (elderIds.has(r.elderId)) this.reminders.delete(k);
-    this.familyCalls = this.familyCalls.filter((f) => f.familyId !== familyId);
+    for (const [k, f] of this.familyCalls) if (f.familyId === familyId) this.familyCalls.delete(k);
     for (const [k, n] of this.nudges) if (elderIds.has(n.elderId)) this.nudges.delete(k);
-    this.digests = this.digests.filter((d) => d.familyId !== familyId);
+    for (const [k, d] of this.digests) if (d.familyId === familyId) this.digests.delete(k);
     for (const [k, a] of this.appointments) if (a.familyId === familyId) this.appointments.delete(k);
     for (const [k, o] of this.occasions) if (o.familyId === familyId) this.occasions.delete(k);
     for (const [k, v] of this.vitals) if (elderIds.has(v.elderId)) this.vitals.delete(k);
@@ -205,11 +211,7 @@ export class MemoryRepo implements Repo {
   }
 
   async clearAll() {
-    for (const m of [this.families, this.members, this.elders, this.meds, this.medLogs, this.checkIns, this.calls, this.memories, this.alerts, this.messages]) m.clear();
-    this.audit = [];
-    this.turns.clear(); this.consents = []; this.reminders.clear(); this.familyCalls = []; this.nudges.clear(); this.digests = []; this.appointments.clear(); this.occasions.clear(); this.vitals.clear(); this.needs.clear();
-    this.stories.clear(); this.storyAsks.clear(); this.games.clear(); this.vendors.clear(); this.errands.clear();
-    this.automations.clear(); this.advisories.clear(); this.bills.clear(); this.plans.clear(); this.briefs.clear();
-    for (const m of [this.bridges, this.services, this.serviceLogs, this.hisaab, this.labTests, this.fastDays, this.healthChecks]) m.clear();
+    for (const v of Object.values(this)) if (v instanceof Map) v.clear();
   }
 }
+

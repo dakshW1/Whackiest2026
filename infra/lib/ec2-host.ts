@@ -40,8 +40,8 @@ export class Ec2Host extends Construct {
       "set -euxo pipefail",
       "dnf install -y git tar xz jq",
       // Node 22 (ARM64) from nodejs.org
-      "cd /tmp && curl -fsSLO https://nodejs.org/dist/v22.12.0/node-v22.12.0-linux-arm64.tar.xz",
-      "tar -xJf node-v22.12.0-linux-arm64.tar.xz -C /usr/local --strip-components=1",
+      "cd /tmp && curl -fsSLO https://nodejs.org/dist/v22.13.0/node-v22.13.0-linux-arm64.tar.xz",
+      "tar -xJf node-v22.13.0-linux-arm64.tar.xz -C /usr/local --strip-components=1",
       "npm i -g pnpm@10",
       "useradd -r -m -d /opt/kaiseho kaiseho || true",
       `sudo -u kaiseho git clone --depth 1 -b ${props.branch} ${props.repositoryUrl} /opt/kaiseho/app || (cd /opt/kaiseho/app && sudo -u kaiseho git pull)`,

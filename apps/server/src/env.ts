@@ -9,7 +9,10 @@ const EnvSchema = z.object({
   PORT: z.coerce.number().default(8787),
   PUBLIC_BASE_URL: z.string().default("http://localhost:8787"),
   DASHBOARD_URL: z.string().default("http://localhost:3000"),
-  DATA_STORE: z.enum(["memory", "dynamo"]).default("memory"),
+  /** sqlite = one file on disk (default; survives restarts) · memory = lost on restart (tests) · dynamo = AWS. */
+  DATA_STORE: z.enum(["sqlite", "memory", "dynamo"]).default(process.env.VITEST ? "memory" : "sqlite"),
+  /** SQLite file. Default: <DATA_DIR>/kaiseho.db */
+  DB_PATH: z.string().optional(),
   DEMO_MODE: bool.default("true"),
   INTERNAL_TOKEN: z.string().default("dev-internal-token"),
   MCP_AGENT_TOKEN: z.string().default("dev-agent-token"),

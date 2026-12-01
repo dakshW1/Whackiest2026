@@ -23,6 +23,7 @@ import { callElder, startDailyTicker } from "./packs/kaiseho/calls";
 import { kaisehoPostCall, startPurgeJob } from "./packs/kaiseho/postcall";
 import { DEMO, seedDemo } from "./packs/kaiseho/seed";
 import { getRepo } from "./repo";
+import { SqliteRepo } from "./repo/sqliteRepo";
 import { readAudio } from "./engine/tts";
 import { startDigestTicker } from "./packs/kaiseho/digest";
 import { initJobs } from "./packs/kaiseho/jobs";
@@ -192,7 +193,7 @@ startAutomationTicker();
 serve({ fetch: app.fetch, port: env.PORT }, (info) => {
   console.log(`Ek Call server (KaiseHo pack) on http://localhost:${info.port}`);
   console.log(`  MCP doors: ${env.PUBLIC_BASE_URL}/mcp/agent (voice agent) · ${env.PUBLIC_BASE_URL}/mcp/family (Claude)`);
-  console.log(`  ElevenLabs: ${elevenLabsReady() ? "live calls" : "simulated calls"} · Telegram: ${telegramEnabled() ? "on" : "off"} · LLM: ${llmEnabled() ? env.LLM_PROVIDER : "rules"} · data: ${env.DATA_STORE}`);
+  console.log(`  ElevenLabs: ${elevenLabsReady() ? "live calls" : "simulated calls"} · Telegram: ${telegramEnabled() ? "on" : "off"} · LLM: ${llmEnabled() ? env.LLM_PROVIDER : "rules"} · data: ${env.DATA_STORE}${repo instanceof SqliteRepo ? ` (${repo.file}, ${repo.size()} rows)` : ""}`);
 });
 
 export { app };

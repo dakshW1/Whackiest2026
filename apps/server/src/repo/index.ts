@@ -4,10 +4,11 @@ import type {
 import { env } from "../env";
 import { DynamoRepo } from "./dynamoRepo";
 import { MemoryRepo } from "./memoryRepo";
+import { SqliteRepo } from "./sqliteRepo";
 
 /**
  * Every storage call goes through this interface (plan.md Section 0).
- * MemoryRepo = local dev + demo; DynamoRepo = AWS (Phase 4). Switch with DATA_STORE.
+ * SqliteRepo = default, one file on disk; MemoryRepo = tests; DynamoRepo = AWS (Phase 4). Switch with DATA_STORE.
  */
 export interface Repo {
   // families + members
@@ -146,7 +147,9 @@ let repo: Repo | undefined;
 export function setRepo(r: Repo): void { repo = r; }
 export function getRepo(): Repo {
   if (!repo) {
-    repo = env.DATA_STORE === "dynamo" ? new DynamoRepo() : new MemoryRepo();
+    repo = env.DATA_STORE === "dynamo" ? new DynamoRepo()
+      : env.DATA_STORE === "sqlite" ? new SqliteRepo(env.DB_PATH ?? `${env.DATA_DIR}/kaiseho.db`)
+      : new MemoryRepo();
   }
   return repo;
 }

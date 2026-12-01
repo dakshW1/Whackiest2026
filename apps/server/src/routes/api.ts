@@ -130,7 +130,7 @@ api.get("/elders/:id/privacy", async (c) => {
   return c.json({
     choices: e.privacy, privateCount, consent: await repo.getLatestConsent(e.elderId) ?? null, storedToday: await storedToday(e),
     retention: { audio: "never requested or stored", transcriptHours: env.TRANSCRIPT_RETENTION_HOURS, kept: "short summaries + structured fields (meds yes/no, mood 1–5, pain 0–10, flags)" },
-    location: env.DATA_STORE === "dynamo" ? "AWS ap-south-1 (Mumbai)" : "in-memory on our server (AWS Mumbai in production)",
+    location: env.DATA_STORE === "dynamo" ? "AWS ap-south-1 (Mumbai)" : env.DATA_STORE === "sqlite" ? "a SQLite database on our own server in India" : "in-memory on our server (cleared on restart)",
     safetyExceptions: ["scam attempts", "emergencies", "self-harm statements", "missed calls (no answer)"],
   });
 });
