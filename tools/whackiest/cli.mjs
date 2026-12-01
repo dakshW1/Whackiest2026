@@ -7,7 +7,7 @@
 //   whack install         install the git hooks (core.hooksPath=.githooks); runs on `pnpm install`
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { createInterface } from "node:readline/promises";
+import { createInterface } from "node:readline";
 import { MESSAGE_RE, PREFIXES, TYPES, analyze, classify, commitChanges, explain, stagedChanges, suggestMessage } from "./classify.mjs";
 import { refine } from "./ai.mjs";
 import { buildReadme, gatherFacts } from "./readme.mjs";
@@ -35,21 +35,28 @@ async function interactive() {
   let a = analyze();
   if (!a.fileCount) { console.log("Nothing staged. `git add` your changes first."); return; }
   a.message.subject = await refine(a);
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  // A line queue instead of rl.question: works the same when answers are typed or piped in.
+  const rl = createInterface({ input: process.stdin, terminal: false });
+  const queue = [], waiting = [];
+  let closed = false;
+  rl.on("line", (l) => (waiting.length ? waiting.shift()(l) : queue.push(l)));
+  rl.on("close", () => { closed = true; while (waiting.length) waiting.shift()("q"); });
+  const ask = (prompt) => { process.stdout.write(prompt); return queue.length ? Promise.resolve(queue.shift()) : closed ? Promise.resolve("q") : new Promise((r) => waiting.push(r)); };
   try {
     for (;;) {
       printAnalysis(a);
-      const choice = (await rl.question(`\n  ${C.g("[a]")}ccept  ${C.g("[e]")}dit  ${C.g("[t]")}ype  ${C.g("[s]")}plit  ${C.g("[q]")}uit › `)).trim().toLowerCase();
+      const choice = (await ask(`\n  ${C.g("[a]")}ccept  ${C.g("[e]")}dit  ${C.g("[t]")}ype  ${C.g("[s]")}plit  ${C.g("[q]")}uit › `)).trim().toLowerCase();
       if (choice === "" || choice === "a") { if (commit(a.message.subject, a.message.body)) console.log(C.g("\n  ✓ committed")); return; }
       if (choice === "q") return;
+      if (!["e", "t", "s"].includes(choice)) { console.log(C.d("  choose a, e, t, s or q")); continue; }
       if (choice === "e") {
-        const desc = (await rl.question(`  description (${a.primary}: …) › `)).trim();
+        const desc = (await ask(`  description (${a.primary}: …) › `)).trim();
         if (desc) a.message.subject = `${a.primary}: ${desc.replace(new RegExp(`^(${PREFIXES.join("|")}):\\s*`), "")}`;
         continue;
       }
       if (choice === "t") {
         console.log(PREFIXES.map((p, i) => `   ${i + 1}. ${p.padEnd(11)} ${C.d(TYPES[p])}`).join("\n"));
-        const n = Number((await rl.question("  type number › ")).trim());
+        const n = Number((await ask("  type number › ")).trim());
         const p = PREFIXES[n - 1];
         if (p) { a.primary = p; a.message.subject = a.message.subject.replace(/^\w+:/, `${p}:`); }
         continue;
@@ -70,7 +77,7 @@ async function interactive() {
           const sub = analyze(stagedChanges());
           sub.message.subject = sub.message.subject.replace(/^\w+:/, `${g.type}:`);
           printAnalysis(sub);
-          const ok = (await rl.question(`  commit this part as ${C.o(g.type)}? [Y/n] › `)).trim().toLowerCase();
+          const ok = (await ask(`  commit this part as ${C.o(g.type)}? [Y/n] › `)).trim().toLowerCase();
           if (ok === "n") { git(["reset", "-q"]); console.log(C.d("  left unstaged")); continue; }
           commit(sub.message.subject, sub.message.body);
         }
