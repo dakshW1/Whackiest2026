@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# KaiseHo on ONE Oracle Cloud Always Free VM (Ubuntu 22.04/24.04, Ampere A1 arm64 or AMD x86).
+# KaiseHo on ONE Ubuntu 22.04/24.04 VM: Oracle Cloud Always Free (Ampere A1) or Azure for Students (B1s), arm64 or x86.
 # Runs the API server (:8787) and the dashboard (:3000) behind Caddy with automatic HTTPS on free
 # sslip.io hostnames, as systemd services that restart on failure and on reboot. Safe to re-run.
 #
@@ -7,7 +7,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/shouryez/Whackiest2026/main/deploy/oracle/setup.sh -o setup.sh
 #   PUBLIC_IP=<the VM's public IP> DASH_PASSWORD=<a password for the dashboard> bash setup.sh
 #
-# Full guide: docs/deploy-oracle.md
+# Guides: docs/deploy-oracle.md · docs/deploy-azure.md
 set -euo pipefail
 
 REPO_URL="${REPO_URL:-https://github.com/shouryez/Whackiest2026.git}"
@@ -81,7 +81,15 @@ printf 'NEXT_PUBLIC_API_URL=https://%s\nNEXT_PUBLIC_FAMILY_TOKEN=%s\n' "$API_HOS
 sudo chmod 600 "$APP_DIR/apps/dashboard/.env.production.local"
 
 say "6/9  Install and build (a few minutes on the first run)"
-sudo -u "$RUN_USER" bash -c "cd '$APP_DIR' && CI=1 pnpm install --frozen-lockfile && pnpm --filter @kaiseho/dashboard build"
+# Small VMs (Azure B1s has 1 GB): add swap so the dashboard build doesn't run out of memory.
+MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
+if [ "$MEM_MB" -lt 3000 ] && ! swapon --show | grep -q /swapfile; then
+  echo "Only ${MEM_MB} MB of RAM: adding a 3 GB swap file"
+  sudo fallocate -l 3G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile >/dev/null && sudo swapon /swapfile
+  grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
+fi
+BUILD_MEM=$([ "$MEM_MB" -lt 3000 ] && echo 1536 || echo 3072)
+sudo -u "$RUN_USER" bash -c "cd '$APP_DIR' && CI=1 pnpm install --frozen-lockfile && NODE_OPTIONS=--max-old-space-size=$BUILD_MEM pnpm --filter @kaiseho/dashboard build"
 
 say "7/9  Services (start on boot, restart on failure)"
 PNPM_BIN="$(command -v pnpm)"
@@ -142,7 +150,7 @@ $DASH_HOST {
 }
 EOF
 sudo systemctl reload caddy || sudo systemctl restart caddy
-# Oracle's Ubuntu images block everything except SSH in iptables, on top of the cloud Security List.
+# Oracle's Ubuntu images block everything except SSH in iptables, on top of the cloud Security List (harmless elsewhere).
 for port in 80 443; do
   sudo iptables -C INPUT -p tcp --dport "$port" -m state --state NEW -j ACCEPT 2>/dev/null || sudo iptables -I INPUT 1 -p tcp --dport "$port" -m state --state NEW -j ACCEPT
 done
