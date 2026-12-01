@@ -5,6 +5,7 @@
 //   whack history [n]     re-classify the last n commits (shows how the classifier reads real history)
 //   whack readme [--write|--check]   generate or update the README (the GitHub Action runs --write)
 //   whack install         install the git hooks (core.hooksPath=.githooks); runs on `pnpm install`
+//   whack demo [--auto]   the Brownie Challenge showcase in a throwaway repo (nothing in yours changes)
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
@@ -41,7 +42,10 @@ async function interactive() {
   let closed = false;
   rl.on("line", (l) => (waiting.length ? waiting.shift()(l) : queue.push(l)));
   rl.on("close", () => { closed = true; while (waiting.length) waiting.shift()("q"); });
-  const ask = (prompt) => { process.stdout.write(prompt); return queue.length ? Promise.resolve(queue.shift()) : closed ? Promise.resolve("q") : new Promise((r) => waiting.push(r)); };
+  const next = () => (queue.length ? Promise.resolve(queue.shift()) : closed ? Promise.resolve("q") : new Promise((r) => waiting.push(r)));
+  // Piped answers aren't echoed by a terminal, so print them (keeps `whack demo` and scripted runs readable).
+  const ask = (prompt) => { process.stdout.write(prompt); return process.stdin.isTTY ? next() : next().then((a) => (process.stdout.write(`${a}
+`), a)); };
   try {
     for (;;) {
       printAnalysis(a);
@@ -123,6 +127,6 @@ function install() {
   console.log("wHACKiest hooks installed (core.hooksPath=.githooks). Bypass once with WHACK_SKIP=1.");
 }
 
-const run = { commit: interactive, suggest: () => { const a = analyze(); if (!a.fileCount) return console.log("Nothing staged."); printAnalysis(a); console.log(""); for (const l of explain(a)) console.log(C.d(`  ${l}`)); }, history: () => history(Number(args[0]) || 15), readme, install, check: () => { const m = args.join(" "); process.exit(MESSAGE_RE.test(m) ? 0 : 1); } }[cmd];
-if (!run) { console.log("usage: whack [commit|suggest|history [n]|readme [--write|--check]|install]"); process.exit(1); }
+const run = { commit: interactive, suggest: () => { const a = analyze(); if (!a.fileCount) return console.log("Nothing staged."); printAnalysis(a); console.log(""); for (const l of explain(a)) console.log(C.d(`  ${l}`)); }, history: () => history(Number(args[0]) || 15), readme, install, demo: () => import("./demo.mjs").then((m) => m.runDemo(args)), check: () => { const m = args.join(" "); process.exit(MESSAGE_RE.test(m) ? 0 : 1); } }[cmd];
+if (!run) { console.log("usage: whack [commit|suggest|history [n]|readme [--write|--check]|install|demo [--auto]]"); process.exit(1); }
 await run();

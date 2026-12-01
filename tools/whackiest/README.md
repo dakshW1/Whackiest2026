@@ -77,6 +77,7 @@ Saving approves the message, any edit is kept, and an empty message aborts the c
 | `pnpm whack` | Interactive commit: [a]ccept, [e]dit, [t]ype, [s]plit, [q]uit |
 | `pnpm whack suggest` | Show the classification and the message without committing |
 | `pnpm whack history 20` | Re-classify the last 20 commits. Handy to see how it reads real history. |
+| `pnpm whack demo` | The whole showcase in a throwaway repo, one scene per Enter (`--auto` for no pauses). Your repository is not touched. |
 | `WHACK_SKIP=1 git commit …` | Bypass the hooks once |
 
 ## 2. Personalized README (GitHub Action)

@@ -23,7 +23,26 @@ Both are built into this repository and run on every commit and push. The code i
 | Runs automatically on relevant pushes | `.github/workflows/readme.yml`, filtered to code, manifest, doc and config changes | Action |
 | Works across repositories | No dependencies; a reusable composite action (`uses: shouryez/Whackiest2026/tools/whackiest@main`); 25 tests across AI, fintech, dev-tool and web fixtures | `action.yml`, `test/` |
 
-## Demo script (about 3 minutes)
+## Live demo (about 2 minutes): one command
+
+```bash
+pnpm whack demo
+```
+
+It builds a throwaway git repository in a temp folder, installs our real hooks there, and plays six scenes through real `git commit` calls. Press Enter to move to the next scene. Nothing in this repository changes, and the temp folder is deleted at the end. Use `--auto` to run it without pauses.
+
+| Scene | What the judges see |
+|---|---|
+| 1 | A new feature: the editor opens with `whack: add festival greeting, …` and the scores |
+| 2 | `git commit -m "handle an empty festival name"` becomes `unbreak: handle an empty festival name` |
+| 3 | A developer writes "added stuff": the commit is blocked, with the suggestion and all 9 prefixes |
+| 4 | A component and a doc staged together: "close call", "mixed change", then [s]plit into a `whack` and a `scribble` commit |
+| 5 | The classifier re-reading KaiseHo's real commits |
+| 6 | The README part: project type with evidence, the sections it writes, the human sections it keeps, and links to the Action runs and the README |
+
+Then open the two links it prints: the green Action runs, and the README (press **Raw** to show the `whackiest:auto` markers next to our hand-written "Run it" section).
+
+## Example outputs
 
 ### 1. A feature commit, suggested and approved in the editor
 
@@ -107,6 +126,7 @@ On the first push, the Action read `whackiest.json` and the repo and decided: **
 ```bash
 pnpm install                 # installs the hooks (core.hooksPath=.githooks)
 git add -A && git commit     # see the suggestion in your editor
+pnpm whack demo              # the 2-minute showcase in a throwaway repo
 pnpm whack                   # interactive commit, with [s]plit for mixed changes
 pnpm whack history 15        # re-read the last 15 commits
 pnpm whack readme            # print the README the Action would write
