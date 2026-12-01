@@ -107,7 +107,7 @@ export default function CallsPage() {
       {/* ---------- banner: Amma and her next call ---------- */}
       <section className="k-banner animate-fade-up relative overflow-hidden rounded-[30px] border">
         <div className="relative grid gap-6 p-5 sm:p-7 lg:grid-cols-[200px_minmax(0,1fr)_auto] lg:items-center lg:gap-8">
-          <div className="mx-auto w-full max-w-[220px]"><AmmaPortrait live={Boolean(card?.liveCall)} ring={card?.ring ?? "grey"} className="shadow-[0_18px_40px_-16px_rgba(0,0,0,.6)] ring-1 ring-white/15" /></div>
+          <div className="mx-auto w-full max-w-[220px]"><AmmaPortrait elderId={elderId} live={Boolean(card?.liveCall)} ring={card?.ring ?? "grey"} className="shadow-[0_18px_40px_-16px_rgba(0,0,0,.6)] ring-1 ring-white/15" /></div>
           <div className="min-w-0">
             <p className="font-mono text-[10.5px] tracking-[0.16em] text-muted uppercase">Calls · one a day, her way</p>
             <h1 className="mt-3 text-[clamp(1.9rem,3.4vw,2.8rem)] leading-[1.05] font-semibold tracking-[-0.04em]">

@@ -1,13 +1,16 @@
 "use client";
 import type { Errand, ErrandStatus, VendorKind } from "@kaiseho/shared";
-import { ArrowUpRight, Ban, Bot, Car, Check, CheckCheck, Flame, FlaskConical, Lock, MessageSquareText, PhoneCall, PhoneOutgoing, Pill, Plus, RotateCcw, ShieldCheck, ShoppingBasket, Store, UserRound, Wrench, X, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Ban, Bot, Car, Check, CheckCheck, ChevronDown, Flame, FlaskConical, Lock, PhoneCall, PhoneOutgoing, Pill, Plus, RotateCcw, ShieldCheck, ShoppingBasket, Store, UserRound, Wrench, X, type LucideIcon } from "lucide-react";
+import { motion } from "motion/react";
 import Link from "next/link";
 import { useState } from "react";
-import { api, post } from "@/lib/api";
+import { api, post, type Overview } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
 import { useApi, useLive } from "@/lib/live";
 import { Donut, Kpi } from "./charts";
-import { Badge, Button, Card, CardHeader, CountUp, Empty, Skeleton, cx } from "./ui";
+import { AmmaPortrait } from "./AmmaPortrait";
+import { FocusShell } from "./FocusPanel";
+import { Badge, Button, CountUp, Empty, Segmented, Skeleton, cx } from "./ui";
 
 /**
  * Errands ("Ho Jayega"): KaiseHo phones her saved shops. The family sees every step,
@@ -36,7 +39,6 @@ export function KindIcon({ kind, size = "md", inline }: { kind: VendorKind; size
 const KIND_LABEL: Record<VendorKind, string> = { gas: "Gas agency", chemist: "Chemist", grocery: "Grocery", repair: "Repairs", lab: "Lab", driver: "Driver", other: "Shop" };
 const LANG: Record<string, string> = { kn: "Kannada", hi: "Hindi", en: "English" };
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const ACTIVE: ErrandStatus[] = ["awaiting_approval", "queued", "calling", "callback"];
 const STATUS: Record<ErrandStatus, { label: string; tone: "saffron" | "forest" | "danger" | "navy" | "neutral" | "rose" | "teal" }> = {
   awaiting_approval: { label: "Needs your OK", tone: "saffron" }, queued: { label: "Will call soon", tone: "navy" }, calling: { label: "Calling now", tone: "rose" },
   callback: { label: "Calling back later", tone: "navy" }, booked: { label: "Booked", tone: "forest" }, answered: { label: "Answered", tone: "forest" },
@@ -51,32 +53,6 @@ export function errandWhat(e: Errand): string {
 }
 
 // ---------------------------------------------------------------- one errand
-
-function Steps({ e }: { e: Errand }) {
-  const steps = e.intent === "ask" ? ["Approved", "Calling", "Answered"] : ["Approved", "Calling", "Booked", "Delivered"];
-  const at = e.status === "awaiting_approval" ? 0 : e.status === "queued" || e.status === "callback" ? 1 : e.status === "calling" ? 1.5 : e.status === "booked" || e.status === "answered" ? (e.intent === "ask" ? 3 : 3) : e.status === "delivered" ? 4 : -1;
-  const failed = e.status === "needs_family" || e.status === "failed" || e.status === "unavailable";
-  return (
-    <ol className="mt-4 flex items-center gap-1.5">
-      {steps.map((s, i) => {
-        const done = at >= i + 1 || (failed && i === 0);
-        const live = at === 1.5 && i === 1;
-        const stuck = failed && i === 1;
-        return (
-          <li key={s} className="flex min-w-0 flex-1 items-center gap-1.5">
-            <span className={cx("relative grid size-5 shrink-0 place-items-center rounded-full text-[10px] font-bold ring-1",
-              done ? "bg-forest text-on-forest ring-forest/40" : live ? "bg-rose text-white ring-rose/40" : stuck ? "bg-danger-soft text-danger ring-danger/40" : "bg-ink/[0.05] text-muted ring-sand-deep")}>
-              {live && <span className="absolute inset-0 animate-ping rounded-full bg-rose/50" />}
-              {done ? <Check className="size-3" strokeWidth={3} /> : stuck ? "!" : i + 1}
-            </span>
-            <span className={cx("truncate text-[11.5px]", done || live ? "font-semibold" : "text-muted")}>{s}</span>
-            {i < steps.length - 1 && <span className={cx("h-px min-w-3 flex-1", done ? "bg-forest/50" : "bg-sand-deep")} />}
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
 
 function WhatWasSaid({ elderId, errandId }: { elderId: string; errandId: string }) {
   const { data } = useApi<{ summary: string; disclosed: string[]; turns: { who: string; text: string }[] }>(`/elders/${elderId}/errands/${errandId}/transcript`);
@@ -95,9 +71,26 @@ function WhatWasSaid({ elderId, errandId }: { elderId: string; errandId: string 
   );
 }
 
+/** One slim progress line instead of the old four-step row: how far along, in words. */
+function Progress({ e }: { e: Errand }) {
+  const steps = e.intent === "ask" ? ["Approved", "Calling", "Answered"] : ["Approved", "Calling", "Booked", "Delivered"];
+  const at = e.status === "awaiting_approval" ? 0 : e.status === "queued" || e.status === "callback" ? 1 : e.status === "calling" ? 1.5 : e.status === "booked" || e.status === "answered" ? 3 : e.status === "delivered" ? 4 : -1;
+  const failed = e.status === "needs_family" || e.status === "failed" || e.status === "unavailable";
+  const pct = failed ? 100 : Math.max(0, Math.min(100, (at / steps.length) * 100));
+  const word = failed ? "Stopped: needs a decision" : at <= 0 ? "Waiting for your OK" : at === 1.5 ? "On the phone with the shop" : `${steps[Math.min(steps.length - 1, Math.floor(at) - 1)]}`;
+  return (
+    <div className="mt-3.5">
+      <div className="h-1.5 overflow-hidden rounded-full bg-ink/[0.07]">
+        <div className={cx("h-full rounded-full transition-[width] duration-700", failed ? "bg-danger" : at === 1.5 ? "animate-pulse bg-rose" : "bg-good")} style={{ width: `${pct}%` }} />
+      </div>
+      <p className="mt-1.5 text-[12px] text-muted">{word}{!failed && at > 0 ? ` · step ${Math.ceil(Math.min(at, steps.length))} of ${steps.length}` : ""}</p>
+    </div>
+  );
+}
+
 export function ErrandCard({ e, elderId, shops, onDone }: { e: Errand; elderId: string; shops: ShopView[]; onDone: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
-  const [said, setSaid] = useState(false);
+  const [details, setDetails] = useState(false);
   const [manual, setManual] = useState<{ phone: string; script: string } | null>(null);
   const { bump } = useLive();
   const st = STATUS[e.status];
@@ -111,54 +104,37 @@ export function ErrandCard({ e, elderId, shops, onDone }: { e: Errand; elderId: 
   };
   const others = shops.filter((v) => v.kind === e.kind && v.vendorId !== e.vendorId && !v.optedOut).slice(0, 2);
   const o = e.outcome;
+  const waiting = e.status === "awaiting_approval";
+  const stuck = e.status === "needs_family" || e.status === "failed" || e.status === "unavailable";
+  const who = e.requestedBy === "elder" ? "she asked in her call" : e.requestedBy.startsWith("claude:") ? "asked via Claude" : e.requestedBy === "system" ? "KaiseHo follow-up" : "added by the family";
+  const hasDetails = Boolean(e.instructions || e.options || e.disclosed.length || e.attempts.length || (o && (o.reference || o.price)));
   return (
-    <article className={cx("k-glass relative overflow-hidden rounded-[22px] border p-4.5", e.status === "calling" && "k-ring", (e.status === "needs_family" || e.status === "failed") && "border-danger/35")}>
-      <div className="flex items-start gap-3">
+    <article className={cx("k-hcard relative overflow-hidden p-5", waiting && "ring-2 ring-saffron/40", stuck && "ring-2 ring-danger/35")}>
+      <div className="flex items-start gap-3.5">
         <KindIcon kind={e.kind} size="lg" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="truncate font-display text-[1.02rem] font-semibold tracking-tight">{e.intent === "ask" ? `“${errandWhat(e)}”` : errandWhat(e)}</p>
             <Badge tone={st.tone}>{e.status === "calling" && <span className="size-1.5 animate-pulse rounded-full bg-current" />}{st.label}</Badge>
-            {e.callMode === "simulated" && <Badge>simulated call</Badge>}
+            {e.callMode === "simulated" && <span className="text-[11px] text-faint">simulated</span>}
           </div>
-          <p className="mt-0.5 text-[12.5px] text-muted">
-            {e.vendorName} · {e.requestedBy === "elder" ? "she asked in her call" : e.requestedBy.startsWith("claude:") ? "asked via Claude" : e.requestedBy === "system" ? "KaiseHo follow-up" : "added by the family"} · {timeAgo(e.createdAt)}
-            {e.approvedBy && ` · approved by ${e.approvedBy.startsWith("standing:") ? "a standing OK" : e.approvedBy}`}
-          </p>
+          <p className="mt-1.5 text-[1.12rem] leading-snug font-semibold tracking-[-0.01em]">{e.intent === "ask" ? `“${errandWhat(e)}”` : errandWhat(e)}</p>
+          <p className="mt-0.5 text-[12.5px] text-muted">{shortName(e.vendorName)} · {who} · {timeAgo(e.createdAt)}</p>
         </div>
       </div>
-      <Steps e={e} />
-      {(e.instructions || e.options) && (
-        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[12px]">
-          {e.instructions && <p className="w-full rounded-[10px] bg-paper-2 px-3 py-2 text-[12.5px] text-ink ring-1 ring-sand"><span className="font-semibold">Told the shop:</span> {e.instructions}</p>}
-          {e.options?.connectMemberId && <Badge tone="teal">can put the shop through to family</Badge>}
-          {e.options?.maxPrice && <Badge tone="warn">not above ₹{e.options.maxPrice}</Badge>}
-          {e.options?.earliest && <Badge tone="navy">earliest slot</Badge>}
-          {e.options?.askName && <Badge tone="navy">asks their name</Badge>}
-          {e.options?.shareMemberId && <Badge tone="rose">a family number for delivery</Badge>}
-        </div>
-      )}
 
-      {o?.summary && e.status !== "awaiting_approval" && (
-        <div className={cx("mt-3.5 rounded-2xl px-3.5 py-3 text-[13px] leading-relaxed ring-1", e.status === "booked" || e.status === "answered" || e.status === "delivered" ? "bg-forest-soft/60 ring-forest/20" : e.status === "needs_family" || e.status === "failed" || e.status === "unavailable" ? "bg-danger-soft/60 ring-danger/20" : "bg-ink/[0.03] ring-sand")}>
-          {e.status === "answered" && o.answer ? <><span className="font-semibold">They said:</span> {o.answer}</> : o.summary}
-          {(o.reference || o.price) && e.status !== "answered" && (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {o.etaSpoken && <Badge tone="forest">{o.etaSpoken}</Badge>}
-              {o.price && <Badge tone="neutral">₹{o.price}{e.payment === "cash_on_delivery" ? " · cash on delivery" : ""}</Badge>}
-              {o.reference && <Badge tone="neutral">ref {o.reference}</Badge>}
-            </div>
-          )}
-          {e.priceFlag && <p className="mt-2 font-semibold text-danger">{e.priceFlag}</p>}
-          {o.substituteOffered && <p className="mt-2">They offered <b>{o.substituteOffered}</b>. KaiseHo did not accept it. Check with her doctor if unsure.</p>}
-        </div>
-      )}
+      {!waiting && <Progress e={e} />}
 
-      {e.disclosed.length > 0 && (
-        <div className="mt-3">
-          <p className="k-label mb-1.5 flex items-center gap-1.5 text-muted"><ShieldCheck className="size-3" />{e.status === "awaiting_approval" ? "KaiseHo will share only" : "Shared with the shop"}</p>
-          <div className="flex flex-wrap gap-1.5">{e.disclosed.map((d) => <span key={d} className="rounded-full bg-ink/[0.04] px-2.5 py-1 text-[11.5px] ring-1 ring-sand">{d}</span>)}</div>
-        </div>
+      {/* the one thing to know about how it went */}
+      {o?.summary && !waiting && (
+        <p className={cx("mt-3 rounded-[14px] px-3.5 py-2.5 text-[13.5px] leading-relaxed", stuck ? "bg-danger-soft" : e.status === "booked" || e.status === "answered" || e.status === "delivered" ? "bg-good-soft" : "bg-ink/[0.04]")}>
+          {e.status === "answered" && o.answer ? <><b className="font-semibold">They said:</b> {o.answer}</> : o.summary}
+          {o.etaSpoken && e.status === "booked" && <b className="font-semibold"> · {o.etaSpoken}</b>}
+          {e.priceFlag && <span className="mt-1 block font-semibold text-danger">{e.priceFlag}</span>}
+          {o.substituteOffered && <span className="mt-1 block">They offered <b>{o.substituteOffered}</b>. KaiseHo did not accept it. Check with her doctor if unsure.</span>}
+        </p>
+      )}
+      {waiting && e.disclosed.length > 0 && (
+        <p className="mt-3 flex items-start gap-1.5 text-[12.5px] text-muted"><ShieldCheck className="mt-0.5 size-3.5 shrink-0" />Shares only: {e.disclosed.join(", ")}</p>
       )}
 
       {manual && (
@@ -167,23 +143,47 @@ export function ErrandCard({ e, elderId, shops, onDone }: { e: Errand; elderId: 
         </div>
       )}
 
-      <div className="mt-3.5 flex flex-wrap gap-2">
-        {e.status === "awaiting_approval" && <>
-          <Button size="sm" icon={Check} disabled={!!busy} onClick={() => act("approve")}>Go ahead, call them</Button>
-          <Button size="sm" variant="secondary" icon={X} disabled={!!busy} onClick={() => act("cancel")}>Not now</Button>
-          <Button size="sm" variant="ghost" icon={UserRound} disabled={!!busy} onClick={() => act("takeover")}>I&apos;ll call myself</Button>
+      {/* actions: the main one first and biggest */}
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        {waiting && <>
+          <Button icon={Check} disabled={!!busy} onClick={() => act("approve")}>{busy === "approve" ? "Starting…" : "Go ahead, call them"}</Button>
+          <Button variant="secondary" disabled={!!busy} onClick={() => act("cancel")}>Not now</Button>
+          <button disabled={!!busy} onClick={() => act("takeover")} className="px-2 text-[12.5px] font-medium text-muted underline-offset-4 hover:text-ink hover:underline">I&apos;ll call myself</button>
         </>}
         {(e.status === "queued" || e.status === "callback") && <Button size="sm" variant="secondary" icon={X} disabled={!!busy} onClick={() => act("cancel")}>Cancel</Button>}
-        {e.status === "booked" && e.intent === "order" && <Button size="sm" variant="secondary" icon={CheckCheck} disabled={!!busy} onClick={() => act("delivered")}>It arrived</Button>}
-        {(e.status === "needs_family" || e.status === "failed" || e.status === "unavailable") && <>
+        {e.status === "booked" && e.intent === "order" && <Button size="sm" icon={CheckCheck} disabled={!!busy} onClick={() => act("delivered")}>It arrived</Button>}
+        {stuck && <>
           {o?.substituteOffered && <Button size="sm" icon={Check} disabled={!!busy} onClick={() => act("accept-substitute")}>OK the substitute</Button>}
           {others.map((v) => <Button key={v.vendorId} size="sm" variant="secondary" icon={RotateCcw} disabled={!!busy} onClick={() => act("try-vendor", { vendorId: v.vendorId })}>Try {shortName(v.name)}</Button>)}
           {e.status === "failed" && <Button size="sm" variant="secondary" icon={RotateCcw} disabled={!!busy} onClick={() => act("retry")}>Try again</Button>}
           <Button size="sm" variant="ghost" icon={UserRound} disabled={!!busy} onClick={() => act("takeover")}>I&apos;ll handle it</Button>
         </>}
-        {e.attempts.length > 0 && <Button size="sm" variant="ghost" icon={MessageSquareText} onClick={() => setSaid((x) => !x)}>{said ? "Hide" : "What was said"}</Button>}
+        {hasDetails && (
+          <button onClick={() => setDetails((x) => !x)} className="ml-auto inline-flex items-center gap-1 text-[12.5px] font-medium text-muted hover:text-ink">
+            {details ? "Less" : "Details"}<ChevronDown className={cx("size-4 transition", details && "rotate-180")} />
+          </button>
+        )}
       </div>
-      {said && <WhatWasSaid elderId={elderId} errandId={e.errandId} />}
+
+      {/* everything else, folded away */}
+      {details && (
+        <div className="mt-4 space-y-3 border-t border-sand pt-4 text-[12.5px]">
+          {e.instructions && <p><span className="font-semibold">Told the shop:</span> {e.instructions}</p>}
+          {e.options && (
+            <div className="flex flex-wrap gap-1.5">
+              {e.options.connectMemberId && <Badge tone="teal">can put the shop through to family</Badge>}
+              {e.options.maxPrice && <Badge tone="warn">not above ₹{e.options.maxPrice}</Badge>}
+              {e.options.earliest && <Badge tone="navy">earliest slot</Badge>}
+              {e.options.askName && <Badge tone="navy">asks their name</Badge>}
+              {e.options.shareMemberId && <Badge tone="rose">a family number for delivery</Badge>}
+            </div>
+          )}
+          {(o?.price || o?.reference) && <p className="text-muted">{o.price ? `₹${o.price}${e.payment === "cash_on_delivery" ? " · cash on delivery" : ""}` : ""}{o.reference ? ` · ref ${o.reference}` : ""}</p>}
+          {!waiting && e.disclosed.length > 0 && <p className="flex items-start gap-1.5 text-muted"><ShieldCheck className="mt-0.5 size-3.5 shrink-0" />Shared with the shop: {e.disclosed.join(", ")}</p>}
+          {e.approvedBy && <p className="text-muted">Approved by {e.approvedBy.startsWith("standing:") ? "a standing OK" : e.approvedBy}</p>}
+          {e.attempts.length > 0 && <WhatWasSaid elderId={elderId} errandId={e.errandId} />}
+        </div>
+      )}
     </article>
   );
 }
@@ -193,12 +193,14 @@ export function ErrandCard({ e, elderId, shops, onDone }: { e: Errand; elderId: 
 type Member = { memberId: string; name: string; relation: string; role: string };
 const INSTRUCTION_IDEAS = ["Leave it with the watchman if she's resting", "Ring the bell twice, she's slow to the door", "No substitutes, exact brand only", "Ask for the bill with the delivery"];
 
+/** Three plain steps: which shop, what she needs, call. Extra options stay folded away. */
 export function NewErrand({ elderId, shops, n, onDone }: { elderId: string; shops: ShopView[]; n: string; onDone: () => void }) {
   const usable = shops.filter((v) => !v.optedOut);
   const [vendorId, setVendorId] = useState<string>("");
   const [intent, setIntent] = useState<"order" | "ask">("order");
   const [text, setText] = useState("");
   const [notes, setNotes] = useState("");
+  const [more, setMore] = useState(false);
   const [connect, setConnect] = useState(true);
   const [earliest, setEarliest] = useState(false);
   const [askName, setAskName] = useState(false);
@@ -210,7 +212,7 @@ export function NewErrand({ elderId, shops, n, onDone }: { elderId: string; shop
   const { data: overview } = useApi<{ members: Member[] }>("/family/overview");
   const me = overview?.members.find((m) => m.role === "primary");
   const v = usable.find((x) => x.vendorId === vendorId) ?? usable[0];
-  if (!usable.length) return null;
+  if (!usable.length) return <p className="text-[13px] text-muted">Add a shop {n} uses first (in “Her shops”), then KaiseHo can call it.</p>;
   const shopShort = shortName(v.name);
   const submit = async () => {
     setErr(null); setBusy(true);
@@ -223,52 +225,66 @@ export function NewErrand({ elderId, shops, n, onDone }: { elderId: string; shop
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   const chip = (on: boolean, set: (b: boolean) => void, label: string) => (
-    <button type="button" onClick={() => set(!on)} aria-pressed={on} className={cx("inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-medium ring-1 transition", on ? "bg-ink text-cream ring-ink" : "bg-paper text-muted ring-sand-deep hover:text-ink")}>
+    <button type="button" onClick={() => set(!on)} aria-pressed={on} className={cx("inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-medium ring-1 transition", on ? "bg-inverse text-on-inverse ring-transparent" : "bg-paper text-muted ring-sand-deep hover:text-ink")}>
       <span className={cx("grid size-3.5 place-items-center rounded-full", on ? "bg-saffron text-on-saffron" : "ring-1 ring-sand-deep")}>{on && <Check className="size-2.5" strokeWidth={3.5} />}</span>{label}
     </button>
   );
+  const step = (k: number, t: string) => <p className="mb-2.5 flex items-center gap-2 text-[13px] font-semibold"><span className="grid size-6 place-items-center rounded-full bg-saffron text-[12px] text-on-saffron">{k}</span>{t}</p>;
+  const ready = intent === "ask" ? text.trim().length >= 5 : v.kind === "gas" || text.trim().length >= 2;
   return (
-    <Card tone="saffron">
-      <CardHeader icon={PhoneOutgoing} tone="saffron" kicker="You ask, KaiseHo phones" title={`Send KaiseHo on an errand for ${n}`} />
-      <div className="flex flex-wrap gap-2">
-        {usable.map((s) => (
-          <button key={s.vendorId} onClick={() => setVendorId(s.vendorId)} className={cx("flex items-center gap-2 rounded-full px-3.5 py-2 text-[13px] ring-1 transition", v.vendorId === s.vendorId ? "bg-ink text-cream ring-ink" : "bg-ink/[0.04] ring-sand-deep hover:ring-ink/30")}>
-            <KindIcon kind={s.kind} inline />{shortName(s.name)}{!s.openNow && <span className="text-[10.5px] opacity-60">· closed</span>}
-          </button>
-        ))}
-      </div>
-      <div className="mt-3 inline-flex rounded-full bg-ink/[0.05] p-1 ring-1 ring-sand">
-        {(["order", "ask"] as const).map((k) => <button key={k} onClick={() => setIntent(k)} className={cx("rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition", intent === k ? "bg-paper text-ink shadow-sm ring-1 ring-sand" : "text-muted")}>{k === "order" ? "Order / book" : "Ask a question"}</button>)}
-      </div>
-      <form className="mt-3 space-y-3" onSubmit={(ev) => { ev.preventDefault(); void submit(); }}>
-        <input value={text} onChange={(ev) => setText(ev.target.value)} placeholder={intent === "ask" ? "e.g. Do you have Insulin Glargine in stock?" : v.kind === "gas" ? "Leave empty for one refill" : "e.g. Metformin 500 mg x 30, BP strip"}
-          className="h-11 w-full rounded-[12px] border border-sand-deep bg-paper px-4 text-sm outline-none focus:border-saffron" />
-        <div>
-          <div className="mb-1.5 flex items-end justify-between"><label htmlFor="errand-notes" className="text-[12.5px] font-semibold">Instructions for KaiseHo</label><span className={cx("text-[11.5px] tabular", notes.length > 480 ? "text-danger" : "text-faint")}>{notes.length}/500</span></div>
-          <textarea id="errand-notes" value={notes} onChange={(ev) => setNotes(ev.target.value.slice(0, 500))} rows={3} placeholder={`Anything ${shopShort} should be told, e.g. "the 5 kg cylinder, not 14 kg", "leave it with the watchman", "she naps 2 to 4, don't come then".`}
-            className="w-full resize-y rounded-[12px] border border-sand-deep bg-paper px-4 py-2.5 text-[13.5px] leading-relaxed outline-none focus:border-saffron" />
-          <div className="mt-1.5 flex flex-wrap gap-1.5">{INSTRUCTION_IDEAS.map((idea) => <button key={idea} type="button" onClick={() => setNotes((t) => (t ? `${t.replace(/[.\s]*$/, "")}. ${idea}.` : `${idea}.`).slice(0, 500))} className="rounded-full bg-paper-2 px-2.5 py-1 text-[11.5px] text-muted ring-1 ring-sand hover:text-ink">+ {idea}</button>)}</div>
+    <form onSubmit={(ev) => { ev.preventDefault(); void submit(); }} className="space-y-6">
+      <div>
+        {step(1, "Which shop?")}
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {usable.map((s) => (
+            <button type="button" key={s.vendorId} onClick={() => setVendorId(s.vendorId)} className={cx("flex items-center gap-2.5 rounded-[16px] p-3 text-left ring-1 transition", v.vendorId === s.vendorId ? "bg-saffron-soft ring-2 ring-saffron" : "bg-paper-2 ring-sand hover:ring-sand-deep")}>
+              <KindIcon kind={s.kind} />
+              <span className="min-w-0"><span className="block truncate text-[13px] font-semibold">{shortName(s.name)}</span><span className="block text-[11px] text-muted">{s.openNow ? "open now" : "closed, calls when open"}</span></span>
+            </button>
+          ))}
         </div>
-        <div>
-          <p className="mb-1.5 text-[12.5px] font-semibold">What KaiseHo may do on this call</p>
-          <div className="flex flex-wrap items-center gap-2">
-            {me && chip(connect, setConnect, `Put ${shopShort} through to ${me.name} if they need a person`)}
-            {chip(earliest, setEarliest, "Ask for the earliest slot")}
-            {chip(askName, setAskName, "Ask their name for next time")}
-            {me && chip(share, setShare, `They may have ${me.name}'s number for delivery`)}
-            <label className="inline-flex items-center gap-1.5 rounded-full bg-paper px-3 py-1 text-[12.5px] text-muted ring-1 ring-sand-deep">Don&apos;t book above ₹
-              <input value={limit} onChange={(ev) => setLimit(ev.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" placeholder="any" className="w-14 bg-transparent font-semibold text-ink outline-none placeholder:text-faint" />
-            </label>
+      </div>
+      <div>
+        {step(2, intent === "ask" ? "What should KaiseHo ask?" : `What does ${n} need?`)}
+        <div className="mb-2.5 inline-flex rounded-full bg-ink/[0.05] p-1">
+          {(["order", "ask"] as const).map((k) => <button type="button" key={k} onClick={() => setIntent(k)} className={cx("rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition", intent === k ? "bg-paper text-ink shadow-sm" : "text-muted")}>{k === "order" ? "Order or book" : "Just ask"}</button>)}
+        </div>
+        <input value={text} onChange={(ev) => setText(ev.target.value)} placeholder={intent === "ask" ? "e.g. Do you have Insulin Glargine in stock?" : v.kind === "gas" ? "Leave empty for one cylinder refill" : "e.g. Metformin 500 mg x 30, BP strip"}
+          className="h-12 w-full rounded-[14px] border border-sand-deep bg-paper px-4 text-[14px] outline-none focus:border-saffron" />
+      </div>
+
+      <div className="rounded-[16px] border border-sand">
+        <button type="button" onClick={() => setMore((x) => !x)} className="flex w-full items-center justify-between px-4 py-3 text-[13px] font-semibold">
+          More options (optional)<ChevronDown className={cx("size-4 transition", more && "rotate-180")} />
+        </button>
+        {more && (
+          <div className="space-y-4 border-t border-sand px-4 py-4">
+            <div>
+              <label htmlFor="errand-notes" className="mb-1.5 block text-[12.5px] font-semibold">Anything {shopShort} should be told</label>
+              <textarea id="errand-notes" value={notes} onChange={(ev) => setNotes(ev.target.value.slice(0, 500))} rows={2} placeholder="e.g. the 5 kg cylinder, not 14 kg"
+                className="w-full resize-y rounded-[12px] border border-sand-deep bg-paper px-3.5 py-2.5 text-[13.5px] outline-none focus:border-saffron" />
+              <div className="mt-1.5 flex flex-wrap gap-1.5">{INSTRUCTION_IDEAS.map((idea) => <button key={idea} type="button" onClick={() => setNotes((t) => (t ? `${t.replace(/[.\s]*$/, "")}. ${idea}.` : `${idea}.`).slice(0, 500))} className="rounded-full bg-paper-2 px-2.5 py-1 text-[11.5px] text-muted ring-1 ring-sand hover:text-ink">+ {idea}</button>)}</div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {me && chip(connect, setConnect, `Put them through to ${me.name} if needed`)}
+              {chip(earliest, setEarliest, "Earliest slot")}
+              {chip(askName, setAskName, "Ask their name")}
+              {me && chip(share, setShare, `Share ${me.name}'s number for delivery`)}
+              <label className="inline-flex items-center gap-1.5 rounded-full bg-paper px-3 py-1 text-[12.5px] text-muted ring-1 ring-sand-deep">Not above ₹
+                <input value={limit} onChange={(ev) => setLimit(ev.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" placeholder="any" className="w-14 bg-transparent font-semibold text-ink outline-none placeholder:text-faint" />
+              </label>
+            </div>
           </div>
-        </div>
-        <div className="flex flex-col gap-3 rounded-[12px] border border-sand bg-paper-2 p-3 sm:flex-row sm:items-center">
-          <p className="min-w-0 flex-1 text-[12.5px] text-muted"><span className="font-semibold text-ink">First thing {shopShort} hears:</span> “{v.language === "hi" ? `नमस्ते! मैं KaiseHo की तरफ़ से एक AI सहायक बोल रहा हूँ। क्या यह ${shopShort} है?` : `${v.language === "kn" ? "Namaskara" : "Hello"}! This is an AI assistant calling from KaiseHo. Am I speaking with ${shopShort}?`}” {n}&apos;s name and address only after they say yes.</p>
-          <Button size="md" icon={PhoneCall} disabled={busy || (intent === "ask" ? text.trim().length < 5 : v.kind !== "gas" && text.trim().length < 2)}>Call {shopShort}</Button>
-        </div>
-      </form>
-      {err && <p className="mt-2 text-[12.5px] text-danger">{err}</p>}
-      <p className="mt-2.5 text-[12px] text-muted">Your tap is the approval. KaiseHo calls {v.openNow ? "right away" : "when they open"}, says it&apos;s an AI, shares only {n}&apos;s name, address, the order and your instructions, and never pays anything.</p>
-    </Card>
+        )}
+      </div>
+
+      <div>
+        {step(3, "Call")}
+        <Button size="lg" icon={PhoneCall} disabled={busy || !ready} className="w-full">{busy ? "Starting…" : `Call ${shopShort}`}</Button>
+        {err && <p className="mt-2 text-[12.5px] text-danger">{err}</p>}
+        <p className="mt-2.5 text-[12px] leading-relaxed text-muted">Your tap is the approval. KaiseHo calls {v.openNow ? "right away" : "when they open"}, says it&apos;s an AI, shares only {n}&apos;s name, address and the order, and never pays anything.</p>
+      </div>
+    </form>
   );
 }
 
@@ -289,7 +305,7 @@ function ShopCard({ v, elderId, onDone }: { v: ShopView; elderId: string; onDone
     try { await api(`/elders/${elderId}/vendors/${v.vendorId}`, { method: "PATCH", body: JSON.stringify({ standing: { autoApprove: !v.standing?.autoApprove, maxPerMonth: v.standing?.maxPerMonth ?? 2 } }) }); onDone(); } finally { setBusy(false); }
   };
   return (
-    <div className="k-glass rounded-[20px] border p-4">
+    <div className="k-hcard p-5">
       <div className="flex items-start gap-3">
         <KindIcon kind={v.kind} size="lg" />
         <div className="min-w-0 flex-1">
@@ -329,10 +345,10 @@ function AddShop({ elderId, onDone }: { elderId: string; onDone: () => void }) {
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ name: "", kind: "chemist" as VendorKind, phone: "", language: "kn", customerRef: "", opens: "09:00", closes: "20:00" });
   const [err, setErr] = useState<string | null>(null);
-  if (!open) return <button onClick={() => setOpen(true)} className="grid min-h-40 place-items-center rounded-[20px] border border-dashed border-sand-deep p-4 text-[13px] text-muted transition hover:border-saffron hover:text-ink"><span className="flex flex-col items-center gap-2"><Plus className="size-5" />Add a shop she uses</span></button>;
+  if (!open) return <button onClick={() => setOpen(true)} className="grid min-h-40 place-items-center rounded-[30px] border-2 border-dashed border-sand-deep p-4 text-[13px] text-muted transition hover:border-saffron hover:text-ink"><span className="flex flex-col items-center gap-2"><Plus className="size-5" />Add a shop she uses</span></button>;
   const input = "h-10 w-full rounded-xl border border-sand-deep bg-paper/70 px-3 text-sm outline-none focus:border-saffron";
   return (
-    <form className="k-glass space-y-2 rounded-[20px] border p-4" onSubmit={async (ev) => {
+    <form className="k-hcard space-y-2 p-5" onSubmit={async (ev) => {
       ev.preventDefault(); setErr(null);
       try { await post(`/elders/${elderId}/vendors`, { ...f, customerRef: f.customerRef || undefined }); setOpen(false); setF({ ...f, name: "", phone: "", customerRef: "" }); onDone(); } catch (e) { setErr((e as Error).message); }
     }}>
@@ -351,7 +367,7 @@ function AddShop({ elderId, onDone }: { elderId: string; onDone: () => void }) {
   );
 }
 
-// ---------------------------------------------------------------- the page + tiles
+// ---------------------------------------------------------------- the page
 
 const RULES = [
   { icon: Store, t: "Only her saved shops", d: "No tool takes a phone number. Claude can't make KaiseHo dial a stranger." },
@@ -359,59 +375,116 @@ const RULES = [
   { icon: Ban, t: "Never pays", d: "No UPI, cards or OTPs, ever. Advance payment or a medicine substitute comes back to you." },
   { icon: ShieldCheck, t: "Shares the minimum", d: "Her name, address and the order. Every card shows exactly what was said." },
 ];
+type Tab = "shops" | "history" | "safety";
+
+function Section({ title, count, children, id }: { title: string; count?: number; children: React.ReactNode; id?: string }) {
+  return (
+    <section id={id} className="scroll-mt-24">
+      <h2 className="mb-3 flex items-baseline gap-2 text-[1.25rem] font-medium tracking-[-0.03em]">{title}{count !== undefined && <span className="text-[14px] font-normal text-muted">{count}</span>}</h2>
+      {children}
+    </section>
+  );
+}
 
 export function ErrandsBoard({ elderId, n }: { elderId: string; n: string }) {
   const { data, reload } = useApi<ErrandsData>(`/elders/${elderId}/errands`);
-  if (!data) return <div className="grid gap-5 lg:grid-cols-12"><Skeleton className="h-40 lg:col-span-12" /><Skeleton className="h-80 lg:col-span-8" /><Skeleton className="h-80 lg:col-span-4" /></div>;
+  const { data: ov } = useApi<Overview>("/family/overview");
+  const [creating, setCreating] = useState(false);
+  const [tab, setTab] = useState<Tab>("shops");
+  if (!data) return <div className="grid gap-5"><Skeleton className="h-48" /><Skeleton className="h-32" /><Skeleton className="h-80" /></div>;
+  const card = ov?.elders.find((x) => x.elder.elderId === elderId);
   const recent = (e: Errand) => Date.now() - Date.parse(e.updatedAt) < 86400_000;
-  const active = data.errands.filter((e) => ACTIVE.includes(e.status) || e.status === "needs_family" || e.status === "booked" || e.status === "unavailable"
-    || ((e.status === "failed" || e.status === "answered" || e.status === "delivered") && recent(e)));
-  const history = data.errands.filter((e) => !active.includes(e)).slice(0, 12);
+  const needsYou = data.errands.filter((e) => e.status === "awaiting_approval" || e.status === "needs_family" || e.status === "unavailable" || (e.status === "failed" && recent(e)));
+  const moving = data.errands.filter((e) => !needsYou.includes(e) && (e.status === "queued" || e.status === "calling" || e.status === "callback" || e.status === "booked" || ((e.status === "answered" || e.status === "delivered") && recent(e))));
+  const history = data.errands.filter((e) => !needsYou.includes(e) && !moving.includes(e)).slice(0, 12);
+  const headline = needsYou.length ? `${needsYou.length} errand${needsYou.length === 1 ? "" : "s"} need${needsYou.length === 1 ? "s" : ""} you` : moving.length ? `${moving.length} on the way. Nothing needs you.` : "All handled. Nothing needs you.";
+
   return (
-    <div className="space-y-5">
-      <div className="stagger grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi label="Shop calls this month" icon={PhoneOutgoing} tone="c1" value={<CountUp value={data.stats.calls} />} foot={`${data.stats.month} errands for ${n}`} />
-        <Kpi label="Done" icon={CheckCheck} tone="c5" value={<CountUp value={data.stats.done} />} foot="booked, answered or delivered" />
-        <Kpi label="On the way" icon={Bot} tone="c2" value={<CountUp value={data.stats.waiting} />} foot="queued or calling now" />
-        <Kpi label="Needs you" icon={UserRound} tone={data.stats.needsYou ? "c4" : "c3"} value={<CountUp value={data.stats.needsYou} />} foot="a yes, or a decision" />
-      </div>
-      <div className="grid gap-5 lg:grid-cols-12">
-        <div className="lg:col-span-8"><NewErrand elderId={elderId} shops={data.vendors} n={n} onDone={reload} /></div>
-        <SpendCard errands={data.errands} />
-      </div>
-      <Card>
-        <CardHeader icon={Bot} tone="rose" kicker="Live · every sibling sees the same cards on Telegram" title="Errands in progress & today" />
-        {active.length ? <div className="grid gap-3 xl:grid-cols-2">{active.map((e) => <ErrandCard key={e.errandId} e={e} elderId={elderId} shops={data.vendors} onDone={reload} />)}</div>
-          : <Empty icon={Bot} title="Nothing in progress">When {n} says “the gas is low” in her call, or you ask Claude, it shows up here.</Empty>}
-      </Card>
-      <Card>
-        <CardHeader icon={Store} tone="saffron" kicker={`${data.vendors.length} saved · the only numbers KaiseHo can ever call`} title={`${n}'s shops`} />
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{data.vendors.map((v) => <ShopCard key={v.vendorId} v={v} elderId={elderId} onDone={reload} />)}<AddShop elderId={elderId} onDone={reload} /></div>
-      </Card>
-      <div className="grid gap-5 lg:grid-cols-12">
-      <Card tone="forest" className="lg:col-span-4">
-        <p className="k-label text-[color:var(--k-muted)]">The rules, in code not in a prompt</p>
-        <ul className="mt-3 space-y-3.5">
-          {RULES.map((r) => <li key={r.t} className="flex gap-3"><span className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-white/[0.07]"><r.icon className="size-4 text-saffron" /></span><div><p className="text-[13.5px] font-semibold">{r.t}</p><p className="text-[12.5px] leading-snug text-[color:var(--k-muted)]">{r.d}</p></div></li>)}
-        </ul>
-      </Card>
-      {history.length > 0 && (
-        <Card className="lg:col-span-8">
-          <CardHeader icon={CheckCheck} tone="forest" kicker="Fair-price watch flags anything 15% above her usual" title="History" />
-          <div className="divide-y divide-sand">
-            {history.map((e) => (
-              <div key={e.errandId} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5 text-[13px]">
-                <KindIcon kind={e.kind} size="sm" />
-                <span className="min-w-0 flex-1 truncate font-semibold">{errandWhat(e)}<span className="font-normal text-muted"> · {shortName(e.vendorName)}</span></span>
-                {e.outcome?.price ? <span className={cx("tabular", e.priceFlag && "font-semibold text-danger")}>₹{e.outcome.price}</span> : null}
-                <Badge tone={STATUS[e.status].tone}>{STATUS[e.status].label}</Badge>
-                <span className="w-24 text-right text-[12px] text-muted">{timeAgo(e.createdAt)}</span>
-              </div>
-            ))}
+    <div className="space-y-7">
+      {/* ---------- banner: one sentence, one button ---------- */}
+      <section className="k-banner animate-fade-up relative overflow-hidden rounded-[30px] border">
+        <div className="relative grid gap-6 p-5 sm:p-7 lg:grid-cols-[150px_minmax(0,1fr)_auto] lg:items-center lg:gap-8">
+          <div className="mx-auto w-full max-w-[170px]"><AmmaPortrait elderId={elderId} live={Boolean(card?.liveCall)} ring={card?.ring ?? "grey"} label={false} className="shadow-[0_18px_40px_-16px_rgba(0,0,0,.6)] ring-1 ring-white/15" /></div>
+          <div className="min-w-0">
+            <p className="font-mono text-[10.5px] tracking-[0.16em] text-muted uppercase">Errands · Ho jayega</p>
+            <h1 className="mt-3 text-[clamp(1.8rem,3.2vw,2.6rem)] leading-[1.06] font-semibold tracking-[-0.04em]">
+              {needsYou.length ? <>{headline.replace(" you", "")} <span className="font-serif font-normal text-saffron italic">you</span>.</> : headline}
+            </h1>
+            <p className="mt-3 max-w-[58ch] text-[14px] leading-relaxed text-muted">KaiseHo phones {n}&apos;s own gas agency, chemist and kirana, and tells her the date in her next call. You say yes with one tap; it never pays.</p>
           </div>
-        </Card>
-      )}
+          <motion.div layoutId="focus-new" className="rounded-full">
+            <Button size="lg" icon={Plus} onClick={() => setCreating(true)}>Send a new errand</Button>
+          </motion.div>
+        </div>
+      </section>
+
+      {/* ---------- the numbers ---------- */}
+      <div className="stagger grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <Kpi label="Needs you" icon={UserRound} tone={needsYou.length ? "c4" : "c3"} value={<CountUp value={needsYou.length} />} foot="a yes, or a decision" />
+        <Kpi label="On the way" icon={Bot} tone="c2" value={<CountUp value={data.stats.waiting} />} foot="queued or calling now" />
+        <Kpi label="Done this month" icon={CheckCheck} tone="c5" value={<CountUp value={data.stats.done} />} foot="booked, answered or delivered" />
+        <Kpi label="Shop calls this month" icon={PhoneOutgoing} tone="c1" value={<CountUp value={data.stats.calls} />} foot={`${data.stats.month} errands for ${n}`} />
       </div>
+
+      {/* ---------- 1. what needs Ravi ---------- */}
+      {needsYou.length > 0 && (
+        <Section title="Needs your OK" count={needsYou.length} id="needs">
+          <div className="grid gap-4 xl:grid-cols-2">{needsYou.map((e) => <ErrandCard key={e.errandId} e={e} elderId={elderId} shops={data.vendors} onDone={reload} />)}</div>
+        </Section>
+      )}
+
+      {/* ---------- 2. what's moving ---------- */}
+      <Section title="On the way" count={moving.length}>
+        {moving.length ? <div className="grid gap-4 xl:grid-cols-2">{moving.map((e) => <ErrandCard key={e.errandId} e={e} elderId={elderId} shops={data.vendors} onDone={reload} />)}</div>
+          : <div className="k-hcard p-6"><Empty icon={Bot} title="Nothing on the way">When {n} says “the gas is low” in her call, or you send an errand, it shows up here.</Empty></div>}
+      </Section>
+
+      {/* ---------- 3. everything else, one tab at a time ---------- */}
+      <section>
+        <Segmented value={tab} onChange={setTab} options={[{ value: "shops", label: `Her shops · ${data.vendors.length}` }, { value: "history", label: "History & spending" }, { value: "safety", label: "How it's kept safe" }]} />
+        <div className="mt-4">
+          {tab === "shops" && (
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{data.vendors.map((v) => <ShopCard key={v.vendorId} v={v} elderId={elderId} onDone={reload} />)}<AddShop elderId={elderId} onDone={reload} /></div>
+          )}
+          {tab === "history" && (
+            <div className="grid gap-5 lg:grid-cols-12">
+              <div className="k-hcard p-6 lg:col-span-8">
+                <p className="text-[12.5px] text-muted">Prices more than 15% above her usual are flagged</p>
+                <p className="text-[18px] font-medium tracking-[-0.02em]">Past errands</p>
+                <div className="mt-3 divide-y divide-[var(--k-line)]">
+                  {history.map((e) => (
+                    <div key={e.errandId} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 text-[13px]">
+                      <KindIcon kind={e.kind} size="sm" />
+                      <span className="min-w-0 flex-1 truncate font-semibold">{errandWhat(e)}<span className="font-normal text-muted"> · {shortName(e.vendorName)}</span></span>
+                      {e.outcome?.price ? <span className={cx("tabular", e.priceFlag && "font-semibold text-danger")}>₹{e.outcome.price}</span> : null}
+                      <Badge tone={STATUS[e.status].tone}>{STATUS[e.status].label}</Badge>
+                      <span className="w-24 text-right text-[12px] text-muted">{timeAgo(e.createdAt)}</span>
+                    </div>
+                  ))}
+                  {!history.length && <p className="py-3 text-[13px] text-muted">No past errands yet.</p>}
+                </div>
+              </div>
+              <SpendCard errands={data.errands} />
+            </div>
+          )}
+          {tab === "safety" && (
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {RULES.map((r) => (
+                <div key={r.t} className="k-hcard p-5">
+                  <span className="grid size-10 place-items-center rounded-full bg-saffron-soft text-saffron"><r.icon className="size-[18px]" /></span>
+                  <p className="mt-3 text-[15px] font-semibold">{r.t}</p>
+                  <p className="mt-1 text-[12.5px] leading-snug text-muted">{r.d}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* ---------- the new-errand panel ---------- */}
+      <FocusShell open={creating ? "new" : null} onClose={() => setCreating(false)} icon={PhoneOutgoing} kicker="You ask, KaiseHo phones" title={`A new errand for ${n}`}>
+        <NewErrand elderId={elderId} shops={data.vendors} n={n} onDone={() => { reload(); setCreating(false); }} />
+      </FocusShell>
     </div>
   );
 }
@@ -424,9 +497,10 @@ function SpendCard({ errands }: { errands: Errand[] }) {
   const rows = [...byShop.entries()].sort((a, b) => b[1] - a[1]).map(([name, value], i) => ({ name, value, color: SHOP_COLORS[i % SHOP_COLORS.length] }));
   const total = rows.reduce((a, b) => a + b.value, 0);
   return (
-    <Card className="lg:col-span-4">
-      <CardHeader icon={Store} tone="teal" kicker="Quoted by her shops · cash on delivery" title="Where the money went" />
-      <div className="flex items-center gap-5">
+    <div className="k-hcard p-6 lg:col-span-4">
+      <p className="text-[12.5px] text-muted">Quoted by her shops · cash on delivery</p>
+      <p className="text-[18px] font-medium tracking-[-0.02em]">Where the money went</p>
+      <div className="mt-4 flex items-center gap-5">
         <Donut data={rows} size={136} thickness={16} center={<div><p className="text-[1.25rem] leading-none font-semibold tracking-[-0.03em] tabular">₹{total.toLocaleString("en-IN")}</p><p className="mt-1 text-[11px] text-muted">total</p></div>} />
         <ul className="min-w-0 flex-1 space-y-2.5">
           {rows.map((r) => (
@@ -437,8 +511,8 @@ function SpendCard({ errands }: { errands: Errand[] }) {
           {!rows.length && <li className="text-[12.5px] text-muted">No bookings yet.</li>}
         </ul>
       </div>
-      <p className="mt-4 text-[12px] text-muted">KaiseHo never pays. It only records the price the shop said, and flags anything 15% above her usual.</p>
-    </Card>
+      <p className="mt-4 text-[12px] text-muted">KaiseHo never pays. It only records the price the shop said.</p>
+    </div>
   );
 }
 

@@ -2,10 +2,13 @@
 import { ArrowRight, Check, Flame, Lock, Phone, PhoneCall, ShieldCheck, Sparkles, Timer, UserCheck } from "lucide-react";
 import { motion, useScroll, useSpring, useTransform } from "motion/react";
 import Link from "next/link";
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LogoMark, Wordmark } from "@/components/AppShell";
 import { C, MeterRow, MiniBars, ScoreRing, Sparkline, TrendChart } from "@/components/charts";
-import { AboutBento, BuiltWith, SkyHero, SkyNav } from "@/components/landing/sky";
+import { AboutBento, BuiltWith, SkyHero, SkyNav, type Parent } from "@/components/landing/sky";
+import { api } from "@/lib/api";
+import type { ElderLite } from "@/lib/elder";
+import { useApi } from "@/lib/live";
 import { Counter, Magnetic, Reveal, useLenis } from "@/components/landing/fx";
 
 /* ---------------------------------------------------------------- the problem */
@@ -183,15 +186,15 @@ function Trust() {
 function FinalCta() {
   return (
     <section className="relative px-4 py-16 sm:px-6">
-      <div className="relative mx-auto max-w-[1280px] overflow-hidden rounded-[32px] bg-[#1d1b18] px-6 py-20 text-center text-[#f5f2ec] dark:bg-[#22201d]">
+      <div className="relative mx-auto max-w-[1280px] overflow-hidden rounded-[32px] k-banner border px-6 py-20 text-center">
         <div className="k-dots absolute inset-0 opacity-[0.14] [mask-image:radial-gradient(ellipse_at_center,#000,transparent_70%)]" aria-hidden />
-        <div className="absolute top-1/2 left-1/2 size-[520px] -translate-1/2 rounded-full bg-[radial-gradient(circle,rgba(255,122,48,.32),transparent_65%)]" aria-hidden />
-        {[0, 1, 2].map((k) => <span key={k} className="animate-ripple absolute top-1/2 left-1/2 -mt-[150px] -ml-[150px] size-[300px] rounded-full border border-[#ff7a30]/30" style={{ animationDelay: `${k * 0.8}s` }} />)}
+        <div className="absolute top-1/2 left-1/2 size-[520px] -translate-1/2 rounded-full bg-[radial-gradient(circle,color-mix(in_oklab,var(--k-brand)_32%,transparent),transparent_65%)]" aria-hidden />
+        {[0, 1, 2].map((k) => <span key={k} className="animate-ripple absolute top-1/2 left-1/2 -mt-[150px] -ml-[150px] size-[300px] rounded-full border border-saffron/30" style={{ animationDelay: `${k * 0.8}s` }} />)}
         <Reveal className="relative">
-          <h2 className="text-[clamp(2.8rem,8vw,6.5rem)] leading-[0.92] font-semibold tracking-[-0.05em]">Call <span className="font-serif font-normal text-[#ff9a5f] italic">Amma</span> today.</h2>
-          <p className="mx-auto mt-5 max-w-[46ch] text-[16.5px] text-[#b9b3a9]">KaiseHo tells you when to call, and what to ask. Our success metric is more family calls, not fewer.</p>
+          <h2 className="text-[clamp(2.8rem,8vw,6.5rem)] leading-[0.92] font-semibold tracking-[-0.05em]">Call <span className="font-serif font-normal text-saffron italic">Amma</span> today.</h2>
+          <p className="mx-auto mt-5 max-w-[46ch] text-[16.5px] text-muted">KaiseHo tells you when to call, and what to ask. Our success metric is more family calls, not fewer.</p>
           <div className="mt-9 flex flex-wrap justify-center gap-3">
-            <Magnetic><Link href="/app" className="flex h-12 items-center gap-2 rounded-[13px] bg-[#ff7a30] px-6 text-[15px] font-semibold text-[#1f0d02] shadow-[0_16px_40px_-14px_rgba(255,122,48,.9)]">Open the family app<ArrowRight className="size-4" /></Link></Magnetic>
+            <Magnetic><Link href="/app" className="flex h-12 items-center gap-2 rounded-[13px] bg-saffron px-6 text-[15px] font-semibold text-on-saffron shadow-[0_16px_40px_-14px_color-mix(in_oklab,var(--k-brand)_90%,transparent)]">Open the family app<ArrowRight className="size-4" /></Link></Magnetic>
             <Link href="/live" className="flex h-12 items-center gap-2 rounded-[13px] border border-white/20 px-5 text-[15px] font-semibold hover:bg-white/[0.06]"><PhoneCall className="size-4" />See Live Ops</Link>
           </div>
         </Reveal>
@@ -226,13 +229,46 @@ function Footer() {
 
 export default function Landing() {
   useLenis();
+  const [parent, setParent] = useState<Parent>("amma");
+  // Which saved parent is Amma and which is Appa: from each profile's gender, else the name they go by.
+  const { data: elders } = useApi<ElderLite[]>("/elders");
+  const [kinds, setKinds] = useState<Record<string, Parent>>({});
+  useEffect(() => {
+    if (!elders?.length) return;
+    let off = false;
+    Promise.all(elders.map(async (e) => {
+      let g: string | undefined;
+      try { g = (await api<{ elder: { gender?: string } }>(`/elders/${e.elderId}/profile`)).elder.gender; } catch { /* offline */ }
+      const kind: Parent = g === "male" ? "appa" : g === "female" ? "amma" : /appa|papa|father|dad/i.test(e.preferredName) ? "appa" : "amma";
+      return [e.elderId, kind] as const;
+    })).then((pairs) => { if (!off) setKinds(Object.fromEntries(pairs)); });
+    return () => { off = true; };
+  }, [elders]);
+  // Start on whichever parent the app last showed.
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("k-elder");
+      if (saved && kinds[saved]) setParent(kinds[saved]);
+      else if (localStorage.getItem("k-landing-parent") === "appa") setParent("appa");
+    } catch { /* private mode */ }
+  }, [kinds]);
+  // Switching here also picks that parent for the app, so "Open app" opens their profile.
+  const pickParent = (x: Parent) => {
+    setParent(x);
+    try {
+      localStorage.setItem("k-landing-parent", x);
+      const match = (elders ?? []).filter((e) => kinds[e.elderId] === x).sort((a, b) => Number(a.status === "pending_consent") - Number(b.status === "pending_consent"))[0];
+      if (match) localStorage.setItem("k-elder", match.elderId);
+    } catch { /* private mode */ }
+  };
   const { scrollYProgress } = useScroll();
   const progress = useSpring(scrollYProgress, { stiffness: 120, damping: 24 });
   return (
-    <div className="overflow-x-clip bg-cream">
+    <div className="k-app overflow-x-clip">
+      <div className="k-app-bg" aria-hidden />
       <motion.div style={{ scaleX: progress }} className="fixed inset-x-0 top-0 z-[60] h-[2px] origin-left bg-saffron" />
-      <SkyNav />
-      <SkyHero />
+      <SkyNav parent={parent} onParent={pickParent} />
+      <SkyHero parent={parent} />
       <BuiltWith />
       <AboutBento />
       <Problem />

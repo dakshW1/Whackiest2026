@@ -90,7 +90,7 @@ export default function WellbeingPage() {
           <div id="today" className="grid scroll-mt-24 gap-5 lg:grid-cols-12">
             <section className="k-frame lg:col-span-5">
               <div className="k-dotted relative flex h-full min-h-[360px] flex-col items-center justify-center rounded-[24px] px-6 py-10 text-center">
-                <span className="rounded-full bg-[var(--k-hcard-bg)] p-1.5 shadow-[0_16px_34px_-14px_rgba(30,50,75,.55)]"><AmmaPortrait live={Boolean(card?.liveCall)} ring={card?.ring ?? "grey"} round zoom={2.1} className="size-[92px]" /></span>
+                <span className="rounded-full bg-[var(--k-hcard-bg)] p-1.5 shadow-[0_16px_34px_-14px_rgba(30,50,75,.55)]"><AmmaPortrait elderId={elderId} live={Boolean(card?.liveCall)} ring={card?.ring ?? "grey"} round zoom={2.1} className="size-[92px]" /></span>
                 <h1 className="mt-7 text-[clamp(1.7rem,2.6vw,2.3rem)] leading-[1.15] font-normal tracking-[-0.03em]">
                   {hello}{me ? <>, <b className="font-semibold">{me}</b></> : ""}. {n} is <span className="font-serif italic">{STATUS_WORD[w.status]}</span> today.
                 </h1>
@@ -164,7 +164,7 @@ export default function WellbeingPage() {
         </>
       )}
 
-      <div>
+      <div id="insights" className="scroll-mt-24">
         <p className="mb-3 font-mono text-[10.5px] tracking-[0.16em] text-muted uppercase">AI insight cards · refreshed daily</p>
         <InsightCards elderId={elderId} wide />
       </div>

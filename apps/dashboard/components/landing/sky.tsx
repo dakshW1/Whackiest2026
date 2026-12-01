@@ -18,7 +18,8 @@ import { AmmaRoom, type Face, type Pose } from "./amma";
 import { CyclingWord, Reveal } from "./fx";
 
 /* ------------------------------------------------------------------ nav */
-export function SkyNav() {
+export type Parent = "amma" | "appa";
+export function SkyNav({ parent, onParent }: { parent?: Parent; onParent?: (p: Parent) => void }) {
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const f = () => setScrolled(window.scrollY > window.innerHeight * 0.55);
@@ -42,6 +43,16 @@ export function SkyNav() {
           ))}
         </div>
         <div className="flex items-center gap-2">
+          {onParent && (
+            <div className="hidden items-center rounded-full border border-[var(--k-line-strong)] bg-paper/70 p-1 backdrop-blur sm:flex" role="radiogroup" aria-label="Show Amma or Appa">
+              {(["amma", "appa"] as const).map((x) => (
+                <button key={x} role="radio" aria-checked={parent === x} onClick={() => onParent(x)}
+                  className={cx("rounded-full px-3 py-1 text-[12px] font-semibold transition", parent === x ? "bg-saffron text-on-saffron shadow-sm" : "text-muted hover:text-ink")}>
+                  {x === "amma" ? "Amma" : "Appa"}
+                </button>
+              ))}
+            </div>
+          )}
           <ThemeToggle />
           <Link href="/app" className="sky-cta group flex h-10 items-center gap-2 rounded-full pr-1.5 pl-4 font-mono text-[11.5px] font-semibold tracking-[0.12em] uppercase">
             Open app
@@ -271,7 +282,7 @@ function SceneBubble({ who, name, text, sub, side, delay }: Line & { side: "l" |
 }
 
 /* ------------------------------------------------------------------ hero */
-export function SkyHero() {
+export function SkyHero({ parent = "amma" }: { parent?: Parent }) {
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(1440);
   const [mounted, setMounted] = useState(false);
@@ -304,15 +315,17 @@ export function SkyHero() {
   const ringing = !!sc.ring && beat === 0;
   const pose: Pose = ringing ? "rest" : sc.pose;
   // Read left to right in the order it was said: the first line on the left, the reply on the right.
-  const left = sc.say[0];
-  const right = sc.say.slice(1);
+  const swap = (t?: string) => (parent === "appa" && t ? t.replace(/Amma/g, "Appa").replace(/ಅಮ್ಮ/g, "ಅಪ್ಪ").replace("ले ली", "ले लिया") : t);
+  const forParent = (l: Line): Line => ({ ...l, name: swap(l.name)!, text: swap(l.text)!, sub: swap(l.sub) });
+  const left = sc.say[0] ? forParent(sc.say[0]) : undefined;
+  const right = sc.say.slice(1).map(forParent);
 
   return (
     <section className="relative px-2 pt-2 sm:px-3 sm:pt-3">
       <div ref={box} className="relative overflow-hidden rounded-[28px] bg-[var(--st-wall)]" style={lg ? { height: H, background: `linear-gradient(180deg, var(--st-wall) ${floorY - 5}px, var(--st-skirting) ${floorY - 5}px, var(--st-skirting) ${floorY + 5}px, var(--st-floor) ${floorY + 5}px)` } : undefined}>
         {/* the room: full background on wide screens, a framed window into her home on phones */}
         <div className={lg ? "absolute" : "relative mx-3 mt-[300px] aspect-[16/11] overflow-hidden rounded-[22px] border border-sand"} style={lg ? { top: T, left: `calc(50% - ${320 * s}px)`, width: 640 * s, height: 560 * s } : undefined}>
-          {mounted && <AmmaRoom p={day} pose={pose} face={ringing ? "smile" : sc.face} ringing={ringing} alarm={!!sc.alarm} talking={!ringing && sc.pose === "phone"} minutes={sc.minutes} fit={lg ? undefined : "xMidYMid slice"} bare={lg} />}
+          {mounted && <AmmaRoom p={day} pose={pose} face={ringing ? "smile" : sc.face} ringing={ringing} alarm={!!sc.alarm} talking={!ringing && sc.pose === "phone"} minutes={sc.minutes} fit={lg ? undefined : "xMidYMid slice"} bare={lg} who={parent} />}
         </div>
         <motion.div className="pointer-events-none absolute inset-0 bg-black" initial={false} style={{ opacity: 0 }} animate={{ opacity: sc.dim ? 0.2 : 0 }} transition={{ duration: 0.6 }} />
         {lg && <motion.div className="pointer-events-none absolute inset-0 bg-[#0b1030]" style={{ opacity: nightShade }} />}

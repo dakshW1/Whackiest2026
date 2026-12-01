@@ -1,6 +1,6 @@
 "use client";
 import type { Errand } from "@kaiseho/shared";
-import { ArrowUpRight, CalendarClock, Check, CheckCircle2, Clock3, HeartPulse, Maximize2, MessageSquareText, PhoneCall, PhoneOutgoing, Pill, Play, ShieldCheck, Smile, Users } from "lucide-react";
+import { ArrowUpRight, BookOpen, Brain, CalendarClock, Check, CheckCircle2, Clock3, HeartPulse, Maximize2, MessageSquareText, PhoneCall, Lightbulb, PhoneOutgoing, Pill, Play, ShieldCheck, ShoppingBasket, Smile, Users, Workflow } from "lucide-react";
 import Link from "next/link";
 import { motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
@@ -8,10 +8,7 @@ import { FocusPanel, type FocusKind } from "@/components/FocusPanel";
 import { AmmaPortrait } from "@/components/AmmaPortrait";
 import { DoseChart, Kpi, LegendDot, MeterRow, MiniBars, ScoreRing, Sparkline, TrendChart, C } from "@/components/charts";
 import { KindIcon, errandWhat } from "@/components/Errands";
-import { AutomationsTile } from "@/components/Automations";
-import { DAY_WORD, InsightCards, STATUS_WORD, type Wellbeing } from "@/components/Insight";
-import { MindGymCard, NeedsBoard } from "@/components/Panels";
-import { LatestStoryTile } from "@/components/StoryBook";
+import { DAY_WORD, STATUS_WORD, type Wellbeing } from "@/components/Insight";
 import { NudgeCard, SummaryBlock } from "@/components/cards";
 import { Badge, Button, Card, CardHeader, Empty, HandNote, Segmented, Skeleton, cx } from "@/components/ui";
 import { post, type Overview, type TimelineCall, type TrendPoint } from "@/lib/api";
@@ -61,6 +58,13 @@ export default function OverviewPage() {
   const { data: health } = useApi<{ refills: { name: string; daysLeft: number; runsOut: string }[] }>(id ? `/elders/${id}/health` : null);
   const { data: timeline } = useApi<TimelineCall[]>(id ? `/elders/${id}/timeline` : null);
   const next = useNextCall(e?.elder.callTimeLocal);
+  const { data: needs } = useApi<{ needs: { item: string; status: string }[] }>(id ? `/elders/${id}/needs` : null);
+  const { data: insights } = useApi<{ cards: { kind: string }[] }>(id ? `/elders/${id}/insights` : null);
+  const { data: book } = useApi<{ stories: unknown[] }>(id ? `/elders/${id}/stories` : null);
+  const openNeeds = (needs?.needs ?? []).filter((x) => x.status !== "done");
+  const needsLine = !needs ? "Who's buying what" : openNeeds.length ? `${openNeeds.length} open: ${openNeeds.slice(0, 2).map((x) => x.item).join(", ")}` : "Nothing she needs right now";
+  const kinds = (insights?.cards ?? []).reduce<Record<string, number>>((m, c) => ({ ...m, [c.kind]: (m[c.kind] ?? 0) + 1 }), {});
+  const insightLine = !insights ? "From her own numbers" : [kinds.celebrate && `${kinds.celebrate} going well`, kinds.watch && `${kinds.watch} to keep an eye on`, kinds.action && `${kinds.action} to do`, kinds.pattern && `${kinds.pattern} pattern${kinds.pattern === 1 ? "" : "s"}`].filter(Boolean).join(" · ") || "Nothing new today";
 
   const act = async (key: string, path: string, body?: unknown) => {
     setBusy(key);
@@ -104,7 +108,7 @@ export default function OverviewPage() {
         <div className="k-dots pointer-events-none absolute inset-y-0 right-0 w-1/2 [mask-image:linear-gradient(90deg,transparent,#000_60%)] opacity-60" aria-hidden />
         <div className="pointer-events-none absolute -top-40 -left-40 size-[420px] rounded-full bg-[radial-gradient(circle,color-mix(in_oklab,var(--k-brand)_16%,transparent),transparent_65%)]" aria-hidden />
         <div className="relative grid gap-6 p-5 sm:p-7 lg:grid-cols-[220px_minmax(0,1fr)_320px] lg:gap-8">
-          <div className="mx-auto w-full max-w-[260px] lg:max-w-none"><AmmaPortrait live={Boolean(e.liveCall)} ring={e.ring} className="shadow-[0_18px_40px_-16px_rgba(0,0,0,.6)] ring-1 ring-white/15" /></div>
+          <div className="mx-auto w-full max-w-[260px] lg:max-w-none"><AmmaPortrait elderId={e.elder.elderId} live={Boolean(e.liveCall)} ring={e.ring} className="shadow-[0_18px_40px_-16px_rgba(0,0,0,.6)] ring-1 ring-white/15" /></div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
               <div className="leading-tight">
@@ -253,23 +257,28 @@ export default function OverviewPage() {
         <div className="lg:col-span-5"><NudgeCard nudge={e.nudge} starters={starters?.starters ?? []} elderId={e.elder.elderId} name={n} /></div>
       </div>
 
-      {/* ---------- insights ---------- */}
-      <div>
-        <div className="mb-3 flex items-end justify-between">
-          <div><p className="text-[12px] font-medium text-muted">AI insights · from her own history</p><h2 className="text-[18px] font-semibold tracking-[-0.02em]">What the numbers say</h2></div>
-          <Link href="/app/wellbeing" className="inline-flex items-center gap-0.5 text-[12px] font-semibold text-saffron hover:underline">Wellbeing<ArrowUpRight className="size-3.5" /></Link>
+      {/* ---------- everything else: one tap away, not on this page ---------- */}
+      <section>
+        <h2 className="mb-3 text-[1.25rem] font-medium tracking-[-0.03em]">More about {n}</h2>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          {[
+            { href: "/app/wellbeing#insights", icon: Lightbulb, tone: "bg-[#d6ebf6] text-[#1f5f80]", t: "What to know & what to do", d: insightLine },
+            { href: "/app/family", icon: ShoppingBasket, tone: "bg-saffron-soft text-saffron", t: "Household list", d: needsLine },
+            { href: "/app/stories", icon: BookOpen, tone: "bg-[#fbefd6] text-[#8a5d0c]", t: "Story book", d: book ? `${book.stories.length} chapter${book.stories.length === 1 ? "" : "s"} in her words` : "Her life, in her words" },
+            { href: "/app/wellbeing#mind", icon: Brain, tone: "bg-[#e7e6fa] text-[#4c4fa0]", t: "Mind gym", d: "Word games in her calls" },
+            { href: "/app/automations", icon: Workflow, tone: "bg-good-soft text-good", t: "Automations", d: "Things that happen on their own" },
+          ].map((x) => (
+            <Link key={x.href} href={x.href} className="k-hcard group flex flex-col p-5 transition hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)]">
+              <div className="flex items-start justify-between">
+                <span className={cx("grid size-10 place-items-center rounded-full", x.tone)}><x.icon className="size-[18px]" /></span>
+                <span className="grid size-8 place-items-center rounded-full border border-sand text-muted transition group-hover:bg-saffron group-hover:text-on-saffron"><ArrowUpRight className="size-4" /></span>
+              </div>
+              <p className="mt-4 text-[15px] leading-snug font-semibold">{x.t}</p>
+              <p className="mt-1 line-clamp-2 text-[12.5px] leading-snug text-muted">{x.d}</p>
+            </Link>
+          ))}
         </div>
-        <InsightCards elderId={e.elder.elderId} wide />
-      </div>
-
-      {/* ---------- family + stories + mind ---------- */}
-      <div className="grid gap-5 lg:grid-cols-12">
-        <div className="space-y-5 lg:col-span-8"><NeedsBoard elderId={e.elder.elderId} name={n} /><AutomationsTile elderId={e.elder.elderId} n={n} wide /></div>
-        <div className="grid content-start gap-5 lg:col-span-4">
-          <LatestStoryTile elderId={e.elder.elderId} n={n} />
-          <MindGymCard elderId={e.elder.elderId} name={n} compact />
-        </div>
-      </div>
+      </section>
     </div>
   );
 }

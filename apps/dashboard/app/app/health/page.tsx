@@ -156,7 +156,7 @@ export default function HealthPage() {
       <div className="grid gap-5 lg:grid-cols-12">
         <section className="k-hcard k-hcard-hero relative min-h-[300px] overflow-hidden p-7 lg:col-span-7">
           <div className="pointer-events-none absolute inset-y-0 right-0 w-[58%] [mask-image:linear-gradient(90deg,transparent,#000_35%)]">
-            <AmmaPortrait live={Boolean(card?.liveCall)} ring={card?.ring ?? "grey"} label={false} zoom={1.5} className="!aspect-auto h-full w-full !rounded-none" />
+            <AmmaPortrait elderId={elderId} live={Boolean(card?.liveCall)} ring={card?.ring ?? "grey"} label={false} zoom={1.5} className="!aspect-auto h-full w-full !rounded-none" />
           </div>
           <div className="relative flex h-full max-w-[56%] flex-col">
             <p className="font-mono text-[10.5px] tracking-[0.16em] text-muted uppercase">Health · {n}</p>
@@ -198,7 +198,7 @@ export default function HealthPage() {
               </Link>
             ) : <p className="mt-3 border-t border-sand pt-3 text-[12.5px] leading-relaxed text-muted">KaiseHo counts tablets from each dose she logs.</p>}
             <div className="mt-3 flex items-end justify-between">
-              <Big value={refill?.daysLeft ?? "—"} unit={refill ? "/days" : undefined} className="text-[2.4rem]" />
+              <Big value={refill?.daysLeft ?? "—"} unit={refill ? (refill.daysLeft === 1 ? "day left" : "days left") : undefined} className="text-[2.4rem]" />
               <div className="flex gap-1.5">
                 <button aria-label="Previous medicine" disabled={refills.length < 2} onClick={() => setRi((i) => (i + refills.length - 1) % refills.length)} className="grid size-8 place-items-center rounded-full border border-sand disabled:opacity-40"><ChevronLeft className="size-4" /></button>
                 <button aria-label="Next medicine" disabled={refills.length < 2} onClick={() => setRi((i) => (i + 1) % refills.length)} className="grid size-8 place-items-center rounded-full border border-sand disabled:opacity-40"><ChevronRight className="size-4" /></button>

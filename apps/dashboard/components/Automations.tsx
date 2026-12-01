@@ -1,11 +1,11 @@
 "use client";
 import type { AutomationId, Bill, DayAdvisory, FamilyBrief, FamilyPlan } from "@kaiseho/shared";
-import {
+import { ChevronDown,
   ArrowUpRight, CalendarCheck, CalendarPlus, Camera, Check, ClipboardCopy, CloudSun, ExternalLink, FlaskConical, Hand, Link2, Loader2,
   Plug, Plus, ReceiptIndianRupee, Settings2, Sheet, ShieldCheck, Sparkles, Trash2, Workflow, X,
 } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, post } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
 import { useApi, useLive } from "@/lib/live";
@@ -24,7 +24,7 @@ interface AutoView {
   lastRun?: { at: string; ok: boolean; note: string; test?: boolean }; runs: number;
 }
 type BillRow = Bill & { dueLabel?: string; overdue?: boolean };
-interface AutomationsData {
+export interface AutomationsData {
   automations: AutoView[];
   feeds: { calendar: { googleSubscribe: string; webcal: string; ics: string } | null; sheet: { formula: string; csv: string } | null };
   advisory: DayAdvisory | null;
@@ -56,7 +56,9 @@ function Switch({ on, busy, onClick, label }: { on: boolean; busy?: boolean; onC
   );
 }
 
-function AutomationCard({ a, elderId, n, neighbour, onDone }: { a: AutoView; elderId: string; n: string; neighbour: AutomationsData["neighbour"]; onDone: () => void }) {
+function AutomationCard({ a, elderId, n, neighbour, onDone, all }: { a: AutoView; elderId: string; n: string; neighbour: AutomationsData["neighbour"]; onDone: () => void; all?: { open: boolean; n: number } }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => { if (all && all.n > 0) setOpen(all.open); }, [all]);
   const [busy, setBusy] = useState<"toggle" | "test" | "save" | null>(null);
   const [res, setRes] = useState<TestResult | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -67,10 +69,10 @@ function AutomationCard({ a, elderId, n, neighbour, onDone }: { a: AutoView; eld
   const { copied, copy } = useCopy();
 
   const toggle = async (confirm = false) => {
-    if (!a.enabled && a.needsConsent && !confirm) { setAskConsent(true); return; }
+    if (!a.enabled && a.needsConsent && !confirm) { setAskConsent(true); setOpen(true); return; }
     setAskConsent(false); setBusy("toggle"); setErr(null);
     try { await api(`/elders/${elderId}/automations/${a.automationId}`, { method: "PATCH", body: JSON.stringify({ enabled: !a.enabled }) }); onDone(); bump(); }
-    catch (e) { setErr((e as Error).message); } finally { setBusy(null); }
+    catch (e) { setErr((e as Error).message); setOpen(true); } finally { setBusy(null); }
   };
   const test = async () => {
     setBusy("test"); setErr(null); setRes(null);
@@ -94,8 +96,13 @@ function AutomationCard({ a, elderId, n, neighbour, onDone }: { a: AutoView; eld
           <p className="mt-0.5 text-[11.5px] text-muted">{a.enabled ? (a.lastRun ? <>Last run {timeAgo(a.lastRun.at)}{a.lastRun.test ? " · test" : ""}</> : "On · waiting for its moment") : "Off"}{a.engine === "n8n" ? " · via n8n" : ""}</p>
         </div>
         <Switch on={a.enabled} busy={busy === "toggle"} onClick={() => void toggle()} label={`${a.title} on or off`} />
+        <button onClick={() => setOpen((x) => !x)} aria-expanded={open} aria-label={open ? `Collapse ${a.title}` : `Expand ${a.title}`}
+          className="grid size-8 shrink-0 place-items-center rounded-full border border-sand text-muted transition hover:bg-ink/[0.05] hover:text-ink">
+          <ChevronDown className={cx("size-4 transition", open && "rotate-180")} />
+        </button>
       </div>
-
+      {!open && <p className="mt-2 line-clamp-1 pl-14 text-[12.5px] text-muted">{a.when}</p>}
+      {open && <>
       <div className="mt-3 space-y-1.5 text-[13px] leading-snug">
         <p><span className="k-label mr-1.5 text-[9.5px] text-saffron">When</span>{a.when}</p>
         <p><span className="k-label mr-1.5 text-[9.5px] text-forest">Then</span>{a.then}</p>
@@ -156,6 +163,7 @@ function AutomationCard({ a, elderId, n, neighbour, onDone }: { a: AutoView; eld
         {smsWarning && <span className="text-[11px] text-danger">Sends a real SMS to {neighbour?.name}</span>}
       </div>
       <p className="mt-2 text-[10.5px] text-muted/80">n8n-ready: {a.n8n}</p>
+      </>}
     </div>
   );
 }
@@ -184,7 +192,7 @@ function AdvisoryBanner({ a, elderId, n, onDone }: { a: DayAdvisory; elderId: st
 // ---------------------------------------------------------------- bills and pension
 
 
-function BillsPanel({ data, elderId, n, onDone }: { data: AutomationsData["bills"]; elderId: string; n: string; onDone: () => void }) {
+export function BillsPanel({ data, elderId, n, onDone }: { data: AutomationsData["bills"]; elderId: string; n: string; onDone: () => void }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -404,6 +412,7 @@ function N8nCard({ data }: { data: AutomationsData }) {
 
 export function AutomationsBoard({ elderId, n }: { elderId: string; n: string }) {
   const { data, reload } = useApi<AutomationsData>(`/elders/${elderId}/automations`);
+  const [all, setAll] = useState<{ open: boolean; n: number }>({ open: false, n: 0 });
   const [group, setGroup] = useState<string>("all");
   if (!data) return <div className="grid gap-5 lg:grid-cols-12"><Skeleton className="h-28 lg:col-span-12" /><Skeleton className="h-96 lg:col-span-12" /></div>;
   const on = data.automations.filter((a) => a.enabled).length;
@@ -414,18 +423,21 @@ export function AutomationsBoard({ elderId, n }: { elderId: string; n: string })
   return (
     <div className="space-y-5">
       {data.advisory && <AdvisoryBanner a={data.advisory} elderId={elderId} n={n} onDone={reload} />}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Tile label="Automations on" icon={Workflow} value={<><CountUp value={on} /><span className="text-[1rem] text-muted">/{data.automations.length}</span></>} foot="you choose; each says what it shares" />
         <Tile label="Runs so far" icon={Sparkles} tone="navy" value={<CountUp value={runs} />} foot="checks, cards, reminders, briefs" />
-        <Tile label="Bills due" icon={ReceiptIndianRupee} tone={data.bills.due.some((b) => b.overdue) ? "danger" : "saffron"} value={data.bills.stats.dueTotal ? `₹${data.bills.stats.dueTotal.toLocaleString("en-IN")}` : "₹0"} foot={data.bills.due[0] ? `${data.bills.due[0].provider} due ${data.bills.due[0].dueLabel}` : "nothing due"} />
         <Tile label="Coming up" icon={CalendarCheck} tone="teal" value={next ? <span className="text-[1.25rem]">{next.who}</span> : "—"} foot={next ? `${next.what}, ${next.spoken}` : "add a visit below"} />
       </div>
 
       <Card>
         <CardHeader icon={Workflow} tone="saffron" kicker="Switch on what helps · try any of them safely" title={`What KaiseHo does for ${n} by itself`}
           action={<div className="hidden flex-wrap rounded-full sm:inline-flex bg-ink/[0.05] p-1 ring-1 ring-sand">{groups.map(([k, l]) => <button key={k} onClick={() => setGroup(k)} className={cx("rounded-full px-3 py-1 text-[12px] font-semibold transition", group === k ? "bg-paper text-ink shadow-sm ring-1 ring-sand" : "text-muted")}>{l}</button>)}</div>} />
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {shown.map((a) => <AutomationCard key={a.automationId} a={a} elderId={elderId} n={n} neighbour={data.neighbour} onDone={reload} />)}
+        <div className="mb-3 flex justify-end gap-2">
+          <button onClick={() => setAll((x) => ({ open: true, n: x.n + 1 }))} className="rounded-full border border-sand px-3 py-1.5 text-[12px] font-semibold text-muted hover:bg-ink/[0.04] hover:text-ink">Expand all</button>
+          <button onClick={() => setAll((x) => ({ open: false, n: x.n + 1 }))} className="rounded-full border border-sand px-3 py-1.5 text-[12px] font-semibold text-muted hover:bg-ink/[0.04] hover:text-ink">Collapse all</button>
+        </div>
+        <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {shown.map((a) => <AutomationCard key={a.automationId} a={a} elderId={elderId} n={n} neighbour={data.neighbour} onDone={reload} all={all} />)}
           {group === "all" && (
             <div className="flex flex-col justify-center rounded-[20px] border border-dashed border-sand-deep p-5 text-center">
               <Workflow className="mx-auto size-7 text-saffron" />
@@ -437,10 +449,7 @@ export function AutomationsBoard({ elderId, n }: { elderId: string; n: string })
         </div>
       </Card>
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <BillsPanel data={data.bills} elderId={elderId} n={n} onDone={reload} />
-        <PlansPanel plans={data.plans} elderId={elderId} n={n} onDone={reload} />
-      </div>
+      <PlansPanel plans={data.plans} elderId={elderId} n={n} onDone={reload} />
 
       <BriefCard brief={data.brief} elderId={elderId} n={n} onDone={reload} />
 

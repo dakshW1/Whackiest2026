@@ -522,3 +522,7 @@ html.lenis, html.lenis body { height: auto; }
   background-image: radial-gradient(90% 100% at 10% 0%, color-mix(in oklab, var(--k-au-tint) 34%, transparent), transparent 75%),
     linear-gradient(160deg, color-mix(in oklab, var(--k-au-tint) 16%, #1c2633), color-mix(in oklab, var(--k-au-tint) 28%, #1c2633));
 }
+
+/* Landing buttons follow the app's teal brand when the page wears the app theme. */
+.k-app .sky-cta { background: linear-gradient(180deg, color-mix(in oklab, var(--k-brand) 82%, #fff), var(--k-brand)); color: var(--k-on-brand); box-shadow: 0 10px 30px -12px color-mix(in oklab, var(--k-brand) 80%, transparent); }
+.k-app .sky-cta:hover { background: var(--k-brand); }

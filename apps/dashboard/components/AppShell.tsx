@@ -1,6 +1,6 @@
 "use client";
 import {
-  Bell, BookOpen, CalendarHeart, Command, HeartPulse, LayoutGrid, Lock, Menu, MessageSquareText, Moon, PhoneCall,
+  Bell, BookOpen, CalendarHeart, Command, PanelLeftClose, PanelLeftOpen, HeartPulse, LayoutGrid, Lock, Menu, MessageSquareText, Moon, PhoneCall,
   PhoneOutgoing, Play, Plug, Radio, ScrollText, Search, ShieldAlert, ShieldCheck, Sparkles, Sun, UserPlus, Users, Workflow, X, House, PhoneForwarded, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -91,7 +91,7 @@ export function ThemeToggle({ className }: { className?: string }) {
   );
 }
 
-function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+function Sidebar({ onNavigate, mini = false, onToggle }: { onNavigate?: () => void; mini?: boolean; onToggle?: () => void }) {
   const path = usePathname();
   const { data: alerts } = useApi<Alert[]>("/alerts");
   const urgent = (alerts ?? []).filter((a) => a.status === "open" && (a.severity === "urgent" || a.severity === "emergency")).length;
@@ -106,13 +106,21 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const hour = new Date().getHours();
   const hello = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   return (
-    <nav className="flex h-full flex-col overflow-y-auto px-3 pt-5 pb-3 no-scrollbar">
-      <div className="px-1.5"><Wordmark size={30} /></div>
+    <nav className={cx("flex h-full flex-col overflow-y-auto pt-5 pb-3 no-scrollbar", mini ? "items-center px-2" : "px-3")}>
+      {/* the toggle stays in the same top spot whether the sidebar is open or collapsed */}
+      <div className={cx("flex items-center", mini ? "justify-center" : "justify-end px-1.5")}>
+        {onToggle && (
+          <button onClick={onToggle} aria-label={mini ? "Expand the sidebar" : "Collapse the sidebar"} title={mini ? "Expand  ( [ )" : "Collapse  ( [ )"}
+            className={cx("grid place-items-center rounded-[10px] text-[var(--k-side-muted)] transition hover:bg-white/10 hover:text-[var(--k-side-ink)]", mini ? "size-10 bg-white/[0.06]" : "size-8")}>
+            {mini ? <PanelLeftOpen className="size-[18px]" /> : <PanelLeftClose className="size-[17px]" />}
+          </button>
+        )}
+      </div>
 
       {/* profile: her portrait, a greeting for you, and who you're looking after */}
-      <div className="mt-6 flex flex-col items-center text-center">
+      {!mini && <div className="mt-6 flex flex-col items-center text-center">
         <div className="rounded-full bg-[linear-gradient(160deg,rgba(255,255,255,.35),rgba(255,255,255,.05))] p-1.5 shadow-[0_14px_30px_-12px_rgba(0,0,0,.55)]">
-          {elder ? <AmmaPortrait live={live} ring={ring} round zoom={2.1} className="size-[104px] ring-2 ring-white/25" /> : <div className="size-[104px] rounded-full bg-white/10" />}
+          {elder ? <AmmaPortrait elderId={elder.elderId} live={live} ring={ring} round zoom={2.1} className="size-[104px] ring-2 ring-white/25" /> : <div className="size-[104px] rounded-full bg-white/10" />}
         </div>
         <p className="mt-3 text-[1.25rem] leading-tight font-semibold tracking-[-0.02em]">{hello}{me ? `, ${me}` : ""}!</p>
         {elder && (
@@ -131,39 +139,42 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             ))}
           </div>
         )}
-      </div>
+      </div>}
 
       {NAV.map((g) => (
-        <div key={g.group} className="mt-5">
-          <p className="mb-1.5 px-3 font-mono text-[10px] tracking-[0.16em] text-[var(--k-side-muted)] uppercase opacity-80">{g.group}</p>
+        <div key={g.group} className={cx("mt-5", mini && "w-full")}>
+          {mini ? <span className="mx-auto mb-2 block h-px w-8 bg-white/15" /> : <p className="mb-1.5 px-3 font-mono text-[10px] tracking-[0.16em] text-[var(--k-side-muted)] uppercase opacity-80">{g.group}</p>}
           {g.items.map(({ href, label, icon: Icon }) => {
             const active = href === "/app" ? path === "/app" : path.startsWith(href);
             const count = label === "Alerts & safety" ? urgent : label === "Errands" ? waiting : 0;
             return (
-              <Link key={href} href={href} onClick={onNavigate}
-                className={cx("k-side-item group relative mb-1 flex h-10 items-center gap-3 rounded-[14px] px-3 text-[13.5px] font-medium transition", active && "is-active")}>
-                <Icon className={cx("size-[17px] transition", active ? "text-saffron" : "")} strokeWidth={2} />
-                <span className="flex-1">{label}</span>
-                {count > 0 && <span className={cx("grid min-w-5 place-items-center rounded-full px-1.5 text-[10.5px] font-bold", label === "Alerts & safety" ? "animate-danger bg-danger text-white" : "bg-saffron text-on-saffron")}>{count}</span>}
-                {label === "Live Ops" && <span className="relative flex size-1.5"><span className="absolute inset-0 animate-ping rounded-full bg-good opacity-60" /><span className="relative size-1.5 rounded-full bg-good" /></span>}
+              <Link key={href} href={href} onClick={onNavigate} title={mini ? label : undefined} aria-label={label}
+                className={cx("k-side-item group relative mb-1 flex h-10 items-center rounded-[14px] text-[13.5px] font-medium transition", mini ? "mx-auto w-11 justify-center" : "gap-3 px-3", active && "is-active")}>
+                <Icon className={cx("size-[17px] shrink-0 transition", active ? "text-saffron" : "")} strokeWidth={2} />
+                {mini ? (count > 0 && <span className={cx("absolute top-1.5 right-1.5 size-2 rounded-full", label === "Alerts & safety" ? "animate-danger bg-danger" : "bg-saffron")} />) : <span className="flex-1">{label}</span>}
+                {!mini && count > 0 && <span className={cx("grid min-w-5 place-items-center rounded-full px-1.5 text-[10.5px] font-bold", label === "Alerts & safety" ? "animate-danger bg-danger text-white" : "bg-saffron text-on-saffron")}>{count}</span>}
+                {!mini && label === "Live Ops" && <span className="relative flex size-1.5"><span className="absolute inset-0 animate-ping rounded-full bg-good opacity-60" /><span className="relative size-1.5 rounded-full bg-good" /></span>}
               </Link>
             );
           })}
         </div>
       ))}
-      <Link href="/app/onboard" onClick={onNavigate} className="k-side-item mt-3 flex h-10 items-center gap-3 rounded-[14px] border border-dashed border-white/20 px-3 text-[13px] font-medium">
-        <UserPlus className="size-4" /> Add a parent
+      <Link href="/app/onboard" onClick={onNavigate} title={mini ? "Add a parent" : undefined} aria-label="Add a parent"
+        className={cx("k-side-item mt-3 flex h-10 items-center rounded-[14px] border border-dashed border-white/20 text-[13px] font-medium", mini ? "w-11 justify-center" : "gap-3 px-3")}>
+        <UserPlus className="size-4" />{!mini && " Add a parent"}
       </Link>
 
-      {/* bottom card, like the reference's "Go Premium" */}
-      <div className="mt-auto pt-6">
+      {/* bottom card, like the reference's "Go Premium" (a single button when collapsed) */}
+      {mini ? (
+        <Link href="/live" onClick={onNavigate} title="Open Live Ops" aria-label="Open Live Ops" className="mt-auto grid size-11 shrink-0 place-items-center rounded-full bg-saffron text-on-saffron shadow-[0_8px_18px_-8px_rgba(0,0,0,.6)]"><Radio className="size-[18px]" /></Link>
+      ) : <div className="mt-auto pt-6">
         <div className="rounded-[22px] bg-black/20 p-4 text-center shadow-[inset_0_1px_0_rgba(255,255,255,.06),inset_0_-1px_0_rgba(0,0,0,.2)]">
           <span className="mx-auto grid size-11 place-items-center rounded-full bg-white/10"><Radio className="size-5 text-[var(--k-side-ink)]" /></span>
           <p className="mt-2.5 font-serif text-[1.2rem] leading-tight italic">One call a day.</p>
           <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--k-side-muted)]">Watch every tool call as KaiseHo talks to her.</p>
           <Link href="/live" onClick={onNavigate} className="mt-3 inline-flex h-9 items-center justify-center rounded-full bg-saffron px-4 text-[12.5px] font-semibold text-on-saffron shadow-[inset_0_1px_0_rgba(255,255,255,.35),0_8px_18px_-8px_rgba(0,0,0,.6)]">Open Live Ops</Link>
         </div>
-      </div>
+      </div>}
     </nav>
   );
 }
@@ -299,6 +310,18 @@ function StatusPill() {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [menu, setMenu] = useState(false);
+  const [mini, setMini] = useState(false);
+  useEffect(() => { try { setMini(localStorage.getItem("k-side-mini") === "1"); } catch { /* private mode */ } }, []);
+  const toggleMini = useCallback(() => setMini((m) => { const next = !m; try { localStorage.setItem("k-side-mini", next ? "1" : "0"); } catch { /* private mode */ } return next; }), []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      const typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+      if (e.key === "[" && !e.metaKey && !e.ctrlKey && !e.altKey && !typing) { e.preventDefault(); toggleMini(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggleMini]);
   const [palette, setPalette] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const path = usePathname();
@@ -331,9 +354,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [elderId, bump]);
 
   return (
-    <div className="k-app relative min-h-screen text-ink lg:grid lg:grid-cols-[284px_1fr]">
+    <div className={cx("k-app relative min-h-screen text-ink transition-[grid-template-columns] duration-300 ease-out lg:grid", mini ? "lg:grid-cols-[88px_1fr]" : "lg:grid-cols-[284px_1fr]")}>
       <div className="k-app-bg" aria-hidden />
-      <aside className="sticky top-0 hidden h-screen p-3 pr-0 lg:block"><div className="k-side h-full overflow-hidden rounded-[30px]"><Sidebar /></div></aside>
+      <aside className="sticky top-0 hidden h-screen flex-col p-3 pr-0 lg:flex">
+        <div className={cx("flex h-14 shrink-0 items-center", mini ? "justify-center" : "px-3")}>
+          {mini ? (
+            <Link href="/" aria-label="KaiseHo landing page" title="Back to the landing page" className="flex flex-col items-center gap-1">
+              <LogoMark size={30} />
+              <span className="text-[11.5px] leading-none font-semibold tracking-[-0.02em]">Kaise<span className="font-serif text-[13px] font-normal text-saffron italic">ho</span></span>
+            </Link>
+          ) : <Wordmark size={34} href="/" />}
+        </div>
+        <div className="k-side mt-3 min-h-0 flex-1 overflow-hidden rounded-[30px]"><Sidebar mini={mini} onToggle={toggleMini} /></div>
+      </aside>
       {menu && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-black/30 dark:bg-black/55" onClick={() => setMenu(false)} />
@@ -345,7 +378,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="k-glass flex h-14 items-center justify-between gap-3 rounded-[20px] px-3 sm:px-4">
             <div className="flex min-w-0 items-center gap-3">
               <button onClick={() => setMenu(true)} className="grid size-9 place-items-center rounded-[10px] hover:bg-ink/[0.06] lg:hidden" aria-label="Menu"><Menu className="size-5" /></button>
-              <span className="lg:hidden"><Wordmark compact size={30} /></span>
+              <span className="lg:hidden"><Wordmark compact size={30} href="/" /></span>
               <p className="hidden min-w-0 truncate sm:block">
                 <span className="text-[1.35rem] font-semibold tracking-[-0.03em] text-ink [text-shadow:0_1px_0_rgba(255,255,255,.6)]">{current?.label ?? "KaiseHo"}</span>
                 <span className="ml-2.5 text-[12.5px] text-muted">{group ?? ""}</span>
@@ -367,7 +400,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </header>
-        <main className="mx-auto max-w-[1320px] px-3 py-6 sm:px-5 sm:py-8">
+        <main className={cx("mx-auto px-3 py-6 sm:px-5 sm:py-8", mini ? "max-w-[1560px]" : "max-w-[1320px]")}>
           <UrgentBanner />
           {children}
         </main>

@@ -13,6 +13,8 @@ export type Face = "smile" | "listen" | "worried" | "pain";
 const MOUTH: Record<Face, string> = { smile: "M309 232 Q321 243 333 232", listen: "M311 234 Q321 240 331 234", worried: "M311 236 Q321 232 331 236", pain: "M310 236 Q315 233 321 236 Q327 239 332 235" };
 const SKIN = "#b97a52", SKIN_D = "#9c623c", HAIR = "#e9e4dc", HAIR_D = "#cbc2b6";
 const SAREE = "#9c2b52", SAREE_D = "#7c1f41", GOLD = "#e5ab3f", BLOUSE = "#2f7479";
+/** Appa: a white veshti with a gold kasavu border and a light-blue kurta. */
+const VESHTI = "#efe9dc", VESHTI_D = "#d6ccb6", KURTA = "#6f93b8", KURTA_D = "#56799d";
 
 /** Wall clock: hands sweep to the scene's time (minutes since midnight). */
 function Clock({ minutes }: { minutes: number }) {
@@ -30,9 +32,11 @@ function Clock({ minutes }: { minutes: number }) {
   );
 }
 
-export function AmmaRoom({ p, pose, face, ringing, alarm, talking, minutes, fit, bare }: { p: MotionValue<number>; pose: Pose; face: Face; ringing: boolean; alarm: boolean; talking: boolean; minutes: number; /** SVG preserveAspectRatio, e.g. "xMidYMin slice" to fill a wide hero. */ fit?: string; /** Skip the night shade and alarm glow (the hero draws them edge to edge). */ bare?: boolean }) {
+export function AmmaRoom({ p, pose, face, ringing, alarm, talking, minutes, fit, bare, who = "amma" }: { p: MotionValue<number>; pose: Pose; face: Face; ringing: boolean; alarm: boolean; talking: boolean; minutes: number; /** SVG preserveAspectRatio, e.g. "xMidYMin slice" to fill a wide hero. */ fit?: string; /** Skip the night shade and alarm glow (the hero draws them edge to edge). */ bare?: boolean; /** Which parent to draw: from the profile's gender, never guessed from a name. */ who?: "amma" | "appa" }) {
   // sky: morning → late morning → night
   // Scenes sit at p ≈ (k + 0.5) / 8: mornings until the scam (k = 6), night only for the emergency (k = 7).
+  const appa = who === "appa";
+  const TOP = appa ? KURTA : BLOUSE;
   const sky1 = useTransform(p, [0, 0.62, 0.76, 0.86, 0.9, 1], ["#8fc9ee", "#86c4ef", "#6fb8f0", "#6fb8f0", "#151b3a", "#10142c"]);
   const sky2 = useTransform(p, [0, 0.62, 0.76, 0.86, 0.9, 1], ["#fde2bf", "#e8eef0", "#d6ecfa", "#d6ecfa", "#2c2f5c", "#23264d"]);
   const sunY = useTransform(p, [0, 0.8, 0.9], [205, 104, 320]);
@@ -144,38 +148,48 @@ export function AmmaRoom({ p, pose, face, ringing, alarm, talking, minutes, fit,
         )}
       </AnimatePresence>
 
-      {/* ---------------- Amma ---------------- */}
+      {/* ---------------- Amma (or Appa) ---------------- */}
       <g>
         {/* saree over the lap and legs */}
-        <path d="M246 352 Q238 420 252 470 L262 500 H380 L390 470 Q404 420 396 352 Z" fill={SAREE} />
-        <path d="M300 410V494M321 414V496M342 410V494" stroke={SAREE_D} strokeWidth="2" opacity="0.6" />
-        <path d="M258 492 H384" stroke={GOLD} strokeWidth="7" strokeLinecap="round" />
-        <path d="M258 482 H384" stroke={GOLD} strokeWidth="1.6" strokeDasharray="3 4" opacity="0.8" />
+        <path d="M246 352 Q238 420 252 470 L262 500 H380 L390 470 Q404 420 396 352 Z" fill={appa ? VESHTI : SAREE} />
+        <path d="M300 410V494M321 414V496M342 410V494" stroke={appa ? VESHTI_D : SAREE_D} strokeWidth="2" opacity="0.6" />
+        <path d="M258 492 H384" stroke={GOLD} strokeWidth={appa ? 4 : 7} strokeLinecap="round" />
+        {!appa && <path d="M258 482 H384" stroke={GOLD} strokeWidth="1.6" strokeDasharray="3 4" opacity="0.8" />}
         <ellipse cx="296" cy="507" rx="15" ry="6" fill={SKIN_D} /><ellipse cx="346" cy="507" rx="15" ry="6" fill={SKIN_D} />
-        <path d="M286 505h20M336 505h20" stroke={GOLD} strokeWidth="2" />
+        {!appa && <path d="M286 505h20M336 505h20" stroke={GOLD} strokeWidth="2" />}
 
         {/* torso: blouse, then the pallu across */}
-        <path d="M270 268 Q321 256 372 268 L394 358 Q321 372 248 358 Z" fill={BLOUSE} />
-        <path d="M262 272 L304 262 L400 356 L358 372 Z" fill={SAREE} />
-        <path d="M304 262 L400 356" stroke={GOLD} strokeWidth="5" />
-        <path d="M262 272 L358 372" stroke={GOLD} strokeWidth="3" opacity="0.85" />
-        <path d="M298 300 l6 6 M318 318 l6 6 M338 338 l6 6" stroke={GOLD} strokeWidth="2.4" strokeLinecap="round" opacity="0.7" />
+        <path d="M270 268 Q321 256 372 268 L394 358 Q321 372 248 358 Z" fill={appa ? KURTA : BLOUSE} />
+        {appa ? (
+          <g>
+            <path d="M321 266 V350" stroke={KURTA_D} strokeWidth="2.4" />
+            {[284, 302, 320].map((y) => <circle key={y} cx="326" cy={y} r="2.4" fill="#e9eef4" />)}
+            <path d="M262 352 Q321 366 380 352" stroke={KURTA_D} strokeWidth="2" fill="none" opacity="0.6" />
+          </g>
+        ) : (
+          <>
+            <path d="M262 272 L304 262 L400 356 L358 372 Z" fill={SAREE} />
+            <path d="M304 262 L400 356" stroke={GOLD} strokeWidth="5" />
+            <path d="M262 272 L358 372" stroke={GOLD} strokeWidth="3" opacity="0.85" />
+            <path d="M298 300 l6 6 M318 318 l6 6 M338 338 l6 6" stroke={GOLD} strokeWidth="2.4" strokeLinecap="round" opacity="0.7" />
+          </>
+        )}
 
         {/* arms */}
         <AnimatePresence initial={false}>
           {pose === "chest" ? (
             <motion.g key="l-chest" initial={{ opacity: 0, rotate: -14 }} animate={{ opacity: 1, rotate: 0 }} exit={{ opacity: 0 }} transition={{ type: "spring", stiffness: 120, damping: 16 }} style={{ transformBox: "view-box", transformOrigin: "272px 278px" }}>
               <path d="M272 278 L258 334 L306 318" fill="none" stroke={SKIN} strokeWidth="19" strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M272 278 L264 310" stroke={BLOUSE} strokeWidth="25" strokeLinecap="round" />
+              <path d="M272 278 L264 310" stroke={TOP} strokeWidth="25" strokeLinecap="round" />
               <circle cx="308" cy="316" r="11" fill={SKIN} />
-              <path d="M290 324 l4 -10" stroke={GOLD} strokeWidth="3" strokeLinecap="round" />
+              {!appa && <path d="M290 324 l4 -10" stroke={GOLD} strokeWidth="3" strokeLinecap="round" />}
             </motion.g>
           ) : (
             <motion.g key="l-rest" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }}>
               <path d="M272 278 L254 340 L300 388" fill="none" stroke={SKIN} strokeWidth="19" strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M272 278 L262 312" stroke={BLOUSE} strokeWidth="25" strokeLinecap="round" />
+              <path d="M272 278 L262 312" stroke={TOP} strokeWidth="25" strokeLinecap="round" />
               <circle cx="302" cy="389" r="11" fill={SKIN} />
-              <path d="M283 372 l7 8 M287 368 l7 8" stroke={GOLD} strokeWidth="2.6" strokeLinecap="round" />
+              {appa ? <g><path d="M284 371 l8 8" stroke="#3b2c25" strokeWidth="5" strokeLinecap="round" /><circle cx="288" cy="375" r="3.6" fill="#e9eef4" stroke="#3b2c25" strokeWidth="1.4" /></g> : <path d="M283 372 l7 8 M287 368 l7 8" stroke={GOLD} strokeWidth="2.6" strokeLinecap="round" />}
             </motion.g>
           )}
         </AnimatePresence>
@@ -183,39 +197,50 @@ export function AmmaRoom({ p, pose, face, ringing, alarm, talking, minutes, fit,
           {pose === "rest" ? (
             <motion.g key="r-rest" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }}>
               <path d="M370 278 L390 338 L344 390" fill="none" stroke={SKIN} strokeWidth="19" strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M370 278 L380 312" stroke={BLOUSE} strokeWidth="25" strokeLinecap="round" />
+              <path d="M370 278 L380 312" stroke={TOP} strokeWidth="25" strokeLinecap="round" />
               <circle cx="342" cy="391" r="11" fill={SKIN} />
-              <path d="M359 368 l-7 8 M355 364 l-7 8" stroke={GOLD} strokeWidth="2.6" strokeLinecap="round" />
+              {!appa && <path d="M359 368 l-7 8 M355 364 l-7 8" stroke={GOLD} strokeWidth="2.6" strokeLinecap="round" />}
             </motion.g>
           ) : (
             <motion.g key="r-phone" initial={{ opacity: 0, rotate: 28 }} animate={{ opacity: 1, rotate: 0 }} exit={{ opacity: 0, rotate: 20 }} transition={{ type: "spring", stiffness: 110, damping: 15 }} style={{ transformBox: "view-box", transformOrigin: "370px 278px" }}>
               <path d="M370 278 L404 252 L366 216" fill="none" stroke={SKIN} strokeWidth="19" strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M370 278 L392 262" stroke={BLOUSE} strokeWidth="25" strokeLinecap="round" />
+              <path d="M370 278 L392 262" stroke={TOP} strokeWidth="25" strokeLinecap="round" />
               <g transform="rotate(-18 360 206)">
                 <rect x="350" y="184" width="19" height="42" rx="5" fill="#2a2744" />
                 <rect x="353.5" y="188" width="12" height="10" rx="2" fill={talking ? "#9ff0d6" : "#5c6a8a"} />
               </g>
               <circle cx="366" cy="218" r="11" fill={SKIN} />
-              <path d="M392 246 l-9 -6 M396 242 l-9 -6" stroke={GOLD} strokeWidth="2.6" strokeLinecap="round" />
+              {!appa && <path d="M392 246 l-9 -6 M396 242 l-9 -6" stroke={GOLD} strokeWidth="2.6" strokeLinecap="round" />}
             </motion.g>
           )}
         </AnimatePresence>
 
         {/* neck, mangalsutra */}
         <path d="M309 234h24v34h-24z" fill={SKIN_D} />
-        <path d="M300 262 Q321 286 342 262" fill="none" stroke="#2b211c" strokeWidth="1.6" strokeDasharray="1.5 2.5" />
-        <circle cx="321" cy="280" r="3.4" fill={GOLD} />
+        {appa ? <path d="M304 264 L321 286 L338 264" fill="none" stroke={KURTA_D} strokeWidth="3" strokeLinejoin="round" /> : <>
+          <path d="M300 262 Q321 286 342 262" fill="none" stroke="#2b211c" strokeWidth="1.6" strokeDasharray="1.5 2.5" />
+          <circle cx="321" cy="280" r="3.4" fill={GOLD} />
+        </>}
 
         {/* head (tilts toward the phone while she talks) */}
         <motion.g animate={{ rotate: pose === "rest" ? 0 : -6 }} transition={{ type: "spring", stiffness: 90, damping: 14 }} style={{ transformBox: "view-box", transformOrigin: "321px 252px" }}>
-          <circle cx="321" cy="166" r="21" fill={HAIR_D} />
+          {!appa && <circle cx="321" cy="166" r="21" fill={HAIR_D} />}
           <ellipse cx="321" cy="206" rx="37" ry="43" fill={SKIN} />
-          <path d="M284 204 C282 158 360 158 358 204 C351 184 336 172 321 174 C306 172 291 184 284 204 Z" fill={HAIR} />
-          <path d="M284 204 C281 214 283 224 287 230 L290 206 Z M358 204 C361 214 359 224 355 230 L352 206 Z" fill={HAIR} />
-          <path d="M321 163 V176" stroke={HAIR_D} strokeWidth="2" />
-          <path d="M296 176 Q308 168 321 170 M346 176 Q334 168 321 170" fill="none" stroke={HAIR_D} strokeWidth="1.5" opacity="0.7" />
+          {appa ? (
+            <>
+              <path d="M285 200 C283 166 359 166 357 200 C352 184 338 176 321 177 C304 176 290 184 285 200 Z" fill={HAIR} />
+              <path d="M285 200 C283 208 284 214 287 218 L290 202 Z M357 200 C359 208 358 214 355 218 L352 202 Z" fill={HAIR} />
+            </>
+          ) : (
+            <>
+              <path d="M284 204 C282 158 360 158 358 204 C351 184 336 172 321 174 C306 172 291 184 284 204 Z" fill={HAIR} />
+              <path d="M284 204 C281 214 283 224 287 230 L290 206 Z M358 204 C361 214 359 224 355 230 L352 206 Z" fill={HAIR} />
+              <path d="M321 163 V176" stroke={HAIR_D} strokeWidth="2" />
+              <path d="M296 176 Q308 168 321 170 M346 176 Q334 168 321 170" fill="none" stroke={HAIR_D} strokeWidth="1.5" opacity="0.7" />
+            </>
+          )}
           <ellipse cx="284" cy="212" rx="6" ry="10" fill={SKIN_D} /><ellipse cx="358" cy="212" rx="6" ry="10" fill={SKIN_D} />
-          <circle cx="284" cy="225" r="3.6" fill={GOLD} /><circle cx="358" cy="225" r="3.6" fill={GOLD} />
+          {!appa && <><circle cx="284" cy="225" r="3.6" fill={GOLD} /><circle cx="358" cy="225" r="3.6" fill={GOLD} /></>}
           {/* brows */}
           <path d={face === "pain" || face === "worried" ? "M297 191 q8 -2 15 3 M330 194 q7 -5 15 -3" : "M297 192 q8 -5 15 -1 M330 191 q7 -4 15 1"} fill="none" stroke="#8b7b70" strokeWidth="2.2" strokeLinecap="round" />
           {/* eyes behind glasses */}
@@ -229,9 +254,9 @@ export function AmmaRoom({ p, pose, face, ringing, alarm, talking, minutes, fit,
           <circle cx="305" cy="207" r="12.5" fill="#ffffff" fillOpacity="0.16" stroke="#3b2c25" strokeWidth="2.2" />
           <circle cx="337" cy="207" r="12.5" fill="#ffffff" fillOpacity="0.16" stroke="#3b2c25" strokeWidth="2.2" />
           <path d="M317.5 206 q3.5 -3 7 0 M292.5 205 L286 202 M349.5 205 L356 202" fill="none" stroke="#3b2c25" strokeWidth="2" />
-          <circle cx="321" cy="189" r="3.4" fill="#c4262e" />
+          {!appa && <circle cx="321" cy="189" r="3.4" fill="#c4262e" />}
           <path d="M321 213 q-4 9 1 11" fill="none" stroke={SKIN_D} strokeWidth="2" strokeLinecap="round" />
-          <circle cx="327" cy="222" r="2" fill="none" stroke={GOLD} strokeWidth="1.4" />
+          {appa ? <path d="M303 229 Q312 222 321 226 Q330 222 339 229 Q330 231 321 228 Q312 231 303 229 Z" fill={HAIR} stroke={HAIR_D} strokeWidth="1" /> : <circle cx="327" cy="222" r="2" fill="none" stroke={GOLD} strokeWidth="1.4" />}
           <circle cx="296" cy="226" r="7" fill="#e0657a" opacity="0.22" /><circle cx="346" cy="226" r="7" fill="#e0657a" opacity="0.22" />
           {/* mouth */}
           <motion.path d={MOUTH[face]} initial={false} animate={{ d: MOUTH[face] }} transition={{ duration: 0.4 }} fill="none" stroke="#7a3b2a" strokeWidth="2.6" strokeLinecap="round" />
