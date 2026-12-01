@@ -23,24 +23,21 @@ Both are built into this repository and run on every commit and push. The code i
 | Runs automatically on relevant pushes | `.github/workflows/readme.yml`, filtered to code, manifest, doc and config changes | Action |
 | Works across repositories | No dependencies; a reusable composite action (`uses: shouryez/Whackiest2026/tools/whackiest@main`); 25 tests across AI, fintech, dev-tool and web fixtures | `action.yml`, `test/` |
 
-## Live demo (about 2 minutes): one command
+## Live demo (about 2 minutes): one command, three steps
 
 ```bash
 pnpm whack demo
 ```
 
-It builds a throwaway git repository in a temp folder, installs our real hooks there, and plays six scenes through real `git commit` calls. Press Enter to move to the next scene. Nothing in this repository changes, and the temp folder is deleted at the end. Use `--auto` to run it without pauses.
+It makes a throwaway git repository in a temp folder with our real hooks, makes real commits there, and shows only the results. Press Enter between steps. Nothing in this repository changes, and the temp folder is deleted at the end, even on Ctrl+C. `--auto` runs it without pauses.
 
-| Scene | What the judges see |
-|---|---|
-| 1 | A new feature: the editor opens with `whack: add festival greeting, …` and the scores |
-| 2 | `git commit -m "handle an empty festival name"` becomes `unbreak: handle an empty festival name` |
-| 3 | A developer writes "added stuff": the commit is blocked, with the suggestion and all 9 prefixes |
-| 4 | A component and a doc staged together: "close call", "mixed change", then [s]plit into a `whack` and a `scribble` commit |
-| 5 | The classifier re-reading KaiseHo's real commits |
-| 6 | The README part: project type with evidence, the sections it writes, the human sections it keeps, and links to the Action runs and the README |
+| Step | The challenge asked | What the screen shows |
+|---|---|---|
+| 1 · Commit messages that write themselves | Classify staged changes and write the message | A new feature file → `whack` and its message, committed. Your own words get the right prefix (`unbreak: handle an empty festival name`). "added stuff" is blocked. |
+| 2 · Tricky changes | Handle ambiguous and multi-category changes | A component and a doc together → "whack 48% vs scribble 46%, mixed change" → split into a `whack` and a `scribble` commit |
+| 3 · A README for this project | A GitHub Action that writes a fitting README on every push | Project type with evidence (AI / ML + web app), the sections it writes, the hand-written sections it keeps, and the Action link |
 
-Then open the two links it prints: the green Action runs, and the README (press **Raw** to show the `whackiest:auto` markers next to our hand-written "Run it" section).
+Afterwards, open the Action link it prints, and the README on GitHub (press **Raw** to show the `whackiest:auto` markers).
 
 ## Example outputs
 
