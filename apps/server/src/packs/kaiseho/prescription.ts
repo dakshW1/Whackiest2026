@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Slot } from "@kaiseho/shared";
-import { llmEnabled, llmVisionJson, type ImageInput } from "../../engine/llm";
+import { llmEnabled, llmVisionJson, type ImageInput, llmCoolingDown } from "../../engine/llm";
 
 /**
  * Prescription photo → medicine schedule (plan.md P2-2).
@@ -70,6 +70,7 @@ export function parseImage(dataUrlOrBase64: string, mediaType?: string): ImageIn
 }
 
 export async function readPrescription(image: ImageInput): Promise<{ medicines: DraftMedicine[]; doctor?: string; date?: string; unreadable: string[] }> {
+  if (llmCoolingDown()) throw new PrescriptionError("The AI photo reader has used up its free limit for now. Try again in a little while, or add the medicines by hand.", 503);
   if (!llmEnabled()) throw new PrescriptionError("Prescription reading needs an AI key (set LLM_PROVIDER + GEMINI_API_KEY, ANTHROPIC_API_KEY or Bedrock). You can still add medicines by hand.", 503);
   const out = (await llmVisionJson({ system: SYSTEM, user: "Read this prescription.", image, schema: ExtractSchema })) as z.output<typeof ExtractSchema> | null;
   if (!out) throw new PrescriptionError("Couldn't read this photo. Try a clearer, well-lit photo, or add medicines by hand.", 422);
