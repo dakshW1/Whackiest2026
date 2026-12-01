@@ -91,7 +91,7 @@ export function HeroPhone() {
 const STEPS = [
   { k: "01", t: "09:30. Her phone rings.", d: "Any phone, even a ₹1,200 keypad one. No app, no smartphone, no reading. Just a warm voice in Hindi, Kannada or English, at the time she chose." },
   { k: "02", t: "A real conversation.", d: "Breakfast, sleep, the knee, the jasmine on her balcony. Medicines asked by name. Never a form, never “rate your mood from 1 to 5”." },
-  { k: "03", t: "Every answer becomes a signal.", d: "The voice agent calls our MCP server mid-call: 27 tools behind a control layer with risk tiers, consent checks, PII redaction and an audit trail." },
+  { k: "03", t: "Every answer becomes a signal.", d: "The voice agent calls our MCP server mid-call: 32 tools behind a control layer with risk tiers, consent checks, PII redaction and an audit trail." },
   { k: "04", t: "The family knows in seconds.", d: "A clean Telegram card after every call. Scams and emergencies instantly. One tap, “I'm on it”, and every sibling's message updates." },
 ];
 
@@ -290,7 +290,7 @@ export function TwoDoors() {
     { x: 250, y: 165, label: "Voice agent", sub: "ElevenLabs · हिन्दी/ಕನ್ನಡ", c: "#ff8f5a", icon: "🗣️" },
   ];
   const R = [
-    { x: 690, y: 50, label: "Claude", sub: "/mcp/family · 56 tools", c: "#a993ff", icon: "✳️" },
+    { x: 690, y: 50, label: "Claude", sub: "/mcp/family · 70 tools", c: "#a993ff", icon: "✳️" },
     { x: 690, y: 165, label: "Telegram", sub: "cards + one-tap actions", c: "#5bd7ff", icon: "✈️" },
     { x: 690, y: 280, label: "Dashboard", sub: "the whole family", c: "#3ee0a4", icon: "▦" },
   ];
@@ -315,7 +315,7 @@ export function TwoDoors() {
         <rect x="410" y="105" width="180" height="120" rx="26" fill="url(#core)" opacity=".25" filter="url(#glow)" />
         <rect x="410" y="105" width="180" height="120" rx="26" fill="var(--k-bg)" stroke="url(#core)" strokeWidth="2" />
         <text x="500" y="143" textAnchor="middle" className="fill-ink font-display" fontSize="17" fontWeight="600">KaiseHo MCP</text>
-        <text x="500" y="163" textAnchor="middle" className="fill-muted font-mono" fontSize="10">/mcp/agent · 27 tools</text>
+        <text x="500" y="163" textAnchor="middle" className="fill-muted font-mono" fontSize="10">/mcp/agent · 32 tools</text>
         {["T0", "T1", "T2", "T3"].map((t, i) => (
           <g key={t}>
             <rect x={428 + i * 38} y="179" width="32" height="20" rx="6" fill={["#8f8ca8", "#5b8cff", "#ffb547", "#ff5a6e"][i]} opacity=".22" />

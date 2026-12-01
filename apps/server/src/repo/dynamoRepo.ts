@@ -4,7 +4,7 @@ import {
   type QueryCommandInput,
 } from "@aws-sdk/lib-dynamodb";
 import type {
-  Alert, Audit, Call, CheckIn, Appointment, Consent, Digest, Elder, Family, FamilyCall, Medication, MedLog, Member, Memory, Message, Need, Nudge, Occasion, Reminder, Turn, Vital, Story, StoryAsk, GameResult, Vendor, Errand, Automation, DayAdvisory, Bill, FamilyPlan, FamilyBrief,
+  Alert, Audit, Call, CheckIn, Appointment, Consent, Digest, Elder, Family, FamilyCall, Medication, MedLog, Member, Memory, Message, Need, Nudge, Occasion, Reminder, Turn, Vital, Story, StoryAsk, GameResult, Vendor, Errand, Automation, DayAdvisory, Bill, FamilyPlan, FamilyBrief, Bridge, HouseholdService, ServiceLog, HisaabPayment, LabTest, FastDay, HealthCheck,
 } from "@kaiseho/shared";
 import { env } from "../env";
 import type { Repo } from "./index";
@@ -146,6 +146,21 @@ export class DynamoRepo implements Repo {
   async deletePlan(familyId: string, planId: string) { await this.deleteKeys([{ pk: `FAMILY#${familyId}`, sk: `PLAN#${planId}` }]); }
   async putBrief(b: FamilyBrief) { await this.put({ pk: `ELDER#${b.elderId}`, sk: `BRIEF#${b.briefId}`, _t: "brief" }, b); }
   async listBriefs(elderId: string) { return (await this.byPrefix<FamilyBrief>(`ELDER#${elderId}`, "BRIEF#")).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); }
+  async putBridge(b: Bridge) { await this.put({ pk: `ELDER#${b.elderId}`, sk: `BRIDGE#${b.bridgeId}`, _t: "bridge", gsi1pk: `BRIDGE#${b.bridgeId}`, gsi1sk: "BRIDGE" }, b); }
+  async getBridge(id: string) { return (await this.byGsi<Bridge>(`BRIDGE#${id}`, "BRIDGE"))[0]; }
+  async listBridges(elderId: string) { return (await this.byPrefix<Bridge>(`ELDER#${elderId}`, "BRIDGE#")).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); }
+  async putService(s: HouseholdService) { await this.put({ pk: `ELDER#${s.elderId}`, sk: `SVC#${s.serviceId}`, _t: "service" }, s); }
+  async listServices(elderId: string) { return (await this.byPrefix<HouseholdService>(`ELDER#${elderId}`, "SVC#")).sort((a, b) => a.createdAt.localeCompare(b.createdAt)); }
+  async putServiceLog(l: ServiceLog) { await this.put({ pk: `ELDER#${l.elderId}`, sk: `SVCLOG#${l.date}#${l.serviceId}`, _t: "servicelog" }, l); }
+  async listServiceLogs(elderId: string, since?: string) { return (await this.byPrefix<ServiceLog>(`ELDER#${elderId}`, "SVCLOG#")).filter((l) => !since || l.date >= since).sort((a, b) => a.date.localeCompare(b.date)); }
+  async putHisaabPayment(p: HisaabPayment) { await this.put({ pk: `ELDER#${p.elderId}`, sk: `HISAAB#${p.month}#${p.serviceId}`, _t: "hisaab" }, p); }
+  async listHisaabPayments(elderId: string) { return this.byPrefix<HisaabPayment>(`ELDER#${elderId}`, "HISAAB#"); }
+  async putLabTest(t: LabTest) { await this.put({ pk: `ELDER#${t.elderId}`, sk: `LAB#${t.testId}`, _t: "lab" }, t); }
+  async listLabTests(elderId: string) { return this.byPrefix<LabTest>(`ELDER#${elderId}`, "LAB#"); }
+  async putFastDay(f: FastDay) { await this.put({ pk: `ELDER#${f.elderId}`, sk: `FAST#${f.date}`, _t: "fast" }, f); }
+  async listFastDays(elderId: string) { return (await this.byPrefix<FastDay>(`ELDER#${elderId}`, "FAST#")).sort((a, b) => a.date.localeCompare(b.date)); }
+  async putHealthCheck(h: HealthCheck) { await this.put({ pk: `ELDER#${h.elderId}`, sk: `HCHECK#${h.checkId}`, _t: "hcheck" }, h); }
+  async listHealthChecks(elderId: string) { return (await this.byPrefix<HealthCheck>(`ELDER#${elderId}`, "HCHECK#")).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); }
   async putNeed(n: Need) { await this.put({ pk: `ELDER#${n.elderId}`, sk: `NEED#${n.needId}`, _t: "need" }, n); }
   async getNeed(elderId: string, needId: string) { return this.get<Need>(`ELDER#${elderId}`, `NEED#${needId}`); }
   async listNeeds(elderId: string) { return (await this.byPrefix<Need>(`ELDER#${elderId}`, "NEED#")).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); }

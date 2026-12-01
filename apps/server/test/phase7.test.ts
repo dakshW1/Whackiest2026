@@ -218,7 +218,7 @@ describe("P2-12: two parents, two languages, one family", () => {
     expect(n.meds_today).not.toMatch(/Metformin/);
     expect(n.occasions).not.toMatch(/Aarav/); // Aarav's birthday was added for Amma
     expect(n.pension_note).toBe("none"); // not a pensioner
-    expect((await buildContext(await elder(), "daily", "cl")).language).toBe("Kannada");
+    expect((await buildContext(await elder(), "daily", "cl")).language).toBe("English"); // English by default; agents switch when she does
     const listed = parse(await family("list_elders"));
     expect(listed.elders.map((x: { name: string }) => x.name)).toEqual(expect.arrayContaining(["Lakshmi (Amma)", "Nirmala (Mummy ji)"]));
   });

@@ -29,6 +29,8 @@ import { initJobs } from "./packs/kaiseho/jobs";
 import { Job, runJob, scheduleJob } from "./engine/jobs";
 import { api } from "./routes/api";
 import { telegramRoutes } from "./routes/telegram";
+import { clipRoute, twilioRoutes } from "./routes/twilio";
+import { initiationData } from "./packs/kaiseho/inbound";
 
 const app = new Hono();
 const repo = getRepo();
@@ -102,6 +104,16 @@ app.post("/webhooks/elevenlabs", async (c) => {
   return c.json(r.body, r.status as 200);
 });
 app.route("/webhooks/telegram", telegramRoutes);
+app.route("/twilio", twilioRoutes);
+app.get("/media/clips/:file", clipRoute);
+
+/** Inbound calls: ElevenLabs asks who's calling before the agent speaks (Amma, a child, a shop, unknown). */
+app.post("/webhooks/elevenlabs/init", async (c) => {
+  const secret = env.ELEVENLABS_INIT_SECRET;
+  if (!secret || !safeEq(c.req.header("x-kaiseho-init") ?? "", secret)) return c.json({ error: "unauthorized" }, 401);
+  const body = (await c.req.json().catch(() => ({}))) as Record<string, string>;
+  return c.json(await initiationData(body));
+});
 
 // ---------- internal (Lambda / scripts) ----------
 app.post("/internal/calls/start", internalAuth, async (c) => {

@@ -36,6 +36,16 @@ const EnvSchema = z.object({
   TWILIO_ACCOUNT_SID: z.string().optional(),
   TWILIO_AUTH_TOKEN: z.string().optional(),
   TWILIO_PHONE_NUMBER: z.string().optional(),
+  /** Secret header ElevenLabs sends on the inbound-call webhook (set by setup:elevenlabs). */
+  ELEVENLABS_INIT_SECRET: z.string().optional(),
+  /** Specialist agents (agent team): set by setup:elevenlabs. */
+  ELEVENLABS_SEHAT_AGENT_ID: z.string().optional(),
+  ELEVENLABS_CHAUKIDAR_AGENT_ID: z.string().optional(),
+  ELEVENLABS_MUNSHI_AGENT_ID: z.string().optional(),
+  /** Demo: teammates' phones for the family roles. */
+  DEMO_RAVI_PHONE: z.string().optional(),
+  DEMO_PRIYA_PHONE: z.string().optional(),
+  DEMO_GRANDCHILD_PHONE: z.string().optional(),
   /** Demo: a teammate's phone plays the neighbour (gets the "please knock once" SMS). */
   DEMO_NEIGHBOUR_PHONE: z.string().optional(),
 

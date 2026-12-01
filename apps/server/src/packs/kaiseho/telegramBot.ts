@@ -22,6 +22,8 @@ import { todayView } from "./views";
 import { vitalsSummary } from "./vitals";
 import * as errands from "./errands";
 import * as auto from "./automations";
+import { card, mainMenu, menuCommand, rows, rupees, section } from "./tgui";
+import * as line from "./familyLine";
 import { ingestBill, readBillImage, readBillText, updateBill, billButtons } from "./bills";
 import { addPlan, parsePlan, upcomingPlans } from "./plans";
 import { buildFamilyBrief, latestBrief, sendFamilyBrief, takeDecision } from "./familyBrief";
@@ -44,6 +46,12 @@ export const BOT_COMMANDS = [
   { command: "story", description: "Ask her for a story from her life" },
   { command: "stories", description: "Her latest stories" },
   { command: "errand", description: "KaiseHo phones her shops (gas, chemist…)" },
+  { command: "connect", description: "Ring you and her together, now" },
+  { command: "familycall", description: "Everyone on one call with her" },
+  { command: "kahani", description: "Story call: her + the grandchild" },
+  { command: "hisaab", description: "Maid, milk, newspaper this month" },
+  { command: "lab", description: "Lab tests due, book home collection" },
+  { command: "agents", description: "KaiseHo's agent team" },
   { command: "bill", description: "Forward a bill, pension or scam SMS / photo" },
   { command: "plan", description: "e.g. /plan Ravi visiting Saturday 6pm" },
   { command: "brief", description: "This week's family brief" },
@@ -58,6 +66,11 @@ const MOOD = ["", "very low", "low", "okay", "good", "very good"];
 const MOOD_FACE = ["", "😞", "😕", "😐", "🙂", "😄"];
 const SLEEP: Record<string, string> = { good: "slept well", ok: "slept okay", poor: "slept poorly" };
 const dots = (n: number, of = 5) => "●".repeat(Math.max(0, Math.min(of, n))) + "○".repeat(Math.max(0, of - n));
+/** Sends the welcome/help card, then the persistent menu under the chat box. */
+async function sendMenu(chatId: string, n: string, html?: string, buttons?: InlineButton[][]) {
+  if (html) await send(chatId, html, buttons);
+  await sendTelegramMsg(chatId, `<i>Menu is below the chat box ⌨️ Tap any button, or just type a message for ${esc(n)}.</i>`, undefined, { keyboard: mainMenu(n) });
+}
 const hm = (tz: string, d = new Date()) => new Intl.DateTimeFormat("en-IN", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(d);
 const dayName = (tz: string, d = new Date()) => new Intl.DateTimeFormat("en-IN", { timeZone: tz, weekday: "short", day: "numeric", month: "short" }).format(d);
 const sentences = (s: string, n: number) => s.split(/(?<=[.!?])\s+/).slice(0, n).join(" ");
@@ -106,37 +119,39 @@ export async function todayCard(elder: Elder): Promise<{ html: string; buttons: 
   const lastCall = (await repo.listCalls(elder.elderId)).find((c) => c.status === "completed" && c.summary);
   const open = (await repo.listNeeds(elder.elderId)).filter((x) => x.status === "open");
   const vit = (await vitalsSummary(elder, 1)).kinds.filter((k) => k.latest?.date === today);
-  const L: string[] = [`☀️ <b>${esc(n)} today</b>  ·  <i>${dayName(elder.tz)}</i>`, ""];
   const w = v.wellbeing;
-  if (w?.mood) L.push(`${MOOD_FACE[w.mood]} <b>Mood</b>   ${dots(w.mood)}  ${MOOD[w.mood]}`);
-  if (w?.sleep) L.push(`😴 <b>Sleep</b>   ${SLEEP[w.sleep] ?? w.sleep}`);
+  const r: [string, string | undefined][] = [];
+  if (w?.mood) r.push(["Mood", `${MOOD_FACE[w.mood]} ${dots(w.mood)} ${MOOD[w.mood]}`]);
+  if (w?.sleep) r.push(["Sleep", SLEEP[w.sleep] ?? w.sleep]);
   if (v.meds.length) {
     const taken = v.meds.filter((m) => m.status === "taken").length;
     const missed = v.meds.filter((m) => m.status === "missed");
     const later = v.meds.filter((m) => m.status === "pending" || m.status === "unsure").length;
-    L.push(`💊 <b>Medicines</b>   ${taken}/${v.meds.length} taken${missed.length ? ` · ✗ ${esc(missed.map((m) => m.name.split(" ")[0]).join(", "))}` : ""}${later ? ` · ⏳ ${later} later` : ""}`);
+    r.push(["Medicines", `${taken}/${v.meds.length} taken${missed.length ? ` · missed ${missed.map((m) => m.name.split(" ")[0]).join(", ")}` : taken === v.meds.length ? " ✓" : ""}${later ? ` · ${later} later` : ""}`]);
   }
-  if (w?.pain && w.pain.level > 0) L.push(`🦵 <b>Pain</b>   ${esc(w.pain.where)} ${w.pain.level}/10`);
-  for (const k of vit) L.push(`🩸 <b>${esc(k.label)}</b>   ${esc(k.latest!.text)}${k.latest!.status !== "normal" ? " ⚠️" : " ✓"}`);
-  if (w?.social) L.push(`👥 <b>Company</b>   ${esc(w.social.replace(/_/g, " "))}`);
-  if (open.length) L.push(`🛒 <b>Her list</b>   ${esc(open.map((x) => x.item).join(", "))}`);
-  const errs = (await repo.listErrands(elder.elderId)).filter((e) => errands.isActive(e) || e.status === "booked" || e.status === "needs_family").slice(0, 3);
-  for (const e of errs) L.push(`🤖 <b>${esc(errands.KIND_LABEL[e.kind])}</b>   ${e.status === "booked" ? `booked${e.outcome?.etaSpoken ? `, ${esc(e.outcome.etaSpoken)}` : ""}` : e.status === "awaiting_approval" ? "waiting for your OK" : e.status === "needs_family" ? "needs you" : "KaiseHo is on it"}`);
+  if (w?.pain && w.pain.level > 0) r.push(["Pain", `${w.pain.where} ${w.pain.level}/10`]);
+  for (const k of vit) r.push([k.label, `${k.latest!.text.replace(/^\S+\s/, "")}${k.latest!.status !== "normal" ? " ⚠️" : " ✓"}`]);
+  if (w?.social) r.push(["Company", w.social.replace(/_/g, " ")]);
+  if (open.length) r.push(["Her list", open.map((x) => x.item).join(", ")]);
+  const errs = (await repo.listErrands(elder.elderId)).filter((e) => errands.isActive(e) || e.status === "booked" || e.status === "needs_family").slice(0, 2);
+  for (const e of errs) r.push([errands.KIND_LABEL[e.kind], e.status === "booked" ? `booked${e.outcome?.etaSpoken ? `, ${e.outcome.etaSpoken}` : ""}` : e.status === "awaiting_approval" ? "waiting for your OK" : e.status === "needs_family" ? "needs you" : "KaiseHo is on it"]);
   const adv = await auto.todayAdvisory(elder);
-  if (adv) L.push(`${adv.kind === "heat" ? "🌡️" : adv.kind === "storm" ? "⛈️" : adv.kind === "rain" ? "🌧️" : "🧣"} <b>Today</b>   ${esc(adv.forFamily.replace(/^\S+\s/, ""))}`);
+  if (adv) r.push(["Today", adv.forFamily.replace(/^\S+\s/, "")]);
   const plan = (await upcomingPlans(elder, 7))[0];
-  if (plan) L.push(`🗓️ <b>Coming up</b>   ${esc(plan.who)}: ${esc(plan.what)}, ${esc(plan.spoken)}`);
-  if (w?.highlight) L.push("", `✨ <i>“${esc(w.highlight)}”</i>`);
-  if (!w && !v.meds.some((m) => m.status !== "pending")) L.push(`<i>No check-in yet today. KaiseHo calls ${esc(n)} at ${esc(elder.callTimeLocal)}.</i>`);
+  if (plan) r.push(["Coming up", `${plan.who}: ${plan.what}, ${plan.spoken}`]);
+  const body = [rows(r)];
+  if (!w && !v.meds.some((m) => m.status !== "pending")) body.push(`<i>No check-in yet today. KaiseHo calls ${esc(n)} at ${esc(elder.callTimeLocal)}.</i>`);
   if (lastCall?.summary) {
     const at = lastCall.startedAt ? new Date(lastCall.startedAt) : new Date();
-    L.push("", `📞 <b>Latest check-in</b> · ${dayName(elder.tz, at)}, ${hm(elder.tz, at)}${lastCall.durationSec ? ` · ${Math.max(1, Math.round(lastCall.durationSec / 60))} min` : ""}`, esc(sentences(lastCall.summary.family_en, 2)));
+    body.push(section(`📞 Latest check-in · ${dayName(elder.tz, at)}, ${hm(elder.tz, at)}${lastCall.durationSec ? ` · ${Math.max(1, Math.round(lastCall.durationSec / 60))} min` : ""}`, [esc(sentences(lastCall.summary.family_en, 2))]));
   }
-  const buttons: InlineButton[][] = [
-    [{ text: `📞 Call ${n} now`, callback_data: `ca:${elder.elderId}` }, { text: `💬 Message ${n}`, callback_data: `rp:${elder.elderId}` }],
-    [{ text: `🛒 List${open.length ? ` (${open.length})` : ""}`, callback_data: `nl:${elder.elderId}` }, { text: "💊 Meds", callback_data: `md:${elder.elderId}` }, { text: "📖 Story", callback_data: `sq:${elder.elderId}` }],
-  ];
-  return { html: L.join("\n"), buttons };
+  return {
+    html: card({ icon: "☀️", title: `${n} today`, sub: `${dayName(elder.tz)} · next call ${elder.callTimeLocal}`, body, quote: w?.highlight ? `“${w.highlight}”` : undefined }),
+    buttons: [
+      [{ text: `📞 Call ${n}`, callback_data: `ca:${elder.elderId}` }, { text: "🤝 Connect me", callback_data: `lc:${elder.elderId}` }],
+      [{ text: `💬 Message`, callback_data: `rp:${elder.elderId}` }, { text: `🛒 List${open.length ? ` (${open.length})` : ""}`, callback_data: `nl:${elder.elderId}` }, { text: "💊 Meds", callback_data: `md:${elder.elderId}` }],
+    ],
+  };
 }
 
 /** After every completed call: the one message a busy child actually reads. */
@@ -148,113 +163,168 @@ export async function callCard(elder: Elder, call: Call): Promise<{ html: string
   const open = (await repo.listNeeds(elder.elderId)).filter((x) => x.status === "open");
   const s = call.summary!;
   const mins = call.durationSec ? Math.max(1, Math.round(call.durationSec / 60)) : null;
-  const bits: string[] = [];
-  if (ci?.mood) bits.push(`${MOOD_FACE[ci.mood]} ${MOOD[ci.mood]}`);
-  if (ci?.sleep) bits.push(`😴 ${SLEEP[ci.sleep] ?? ci.sleep}`);
-  if (v.meds.length) bits.push(`💊 ${v.meds.filter((m) => m.status === "taken").length}/${v.meds.length}`);
-  const L = [
-    `📞 <b>${esc(n)}'s check-in is done</b>`,
-    `<i>${hm(elder.tz, call.startedAt ? new Date(call.startedAt) : new Date())}${mins ? ` · ${mins} min` : ""}${call.reason === "consent" ? " · welcome call" : ""}</i>`,
-    "",
-    esc(sentences(s.family_en, 3)),
-  ];
-  if (bits.length) L.push("", bits.join("  ·  "));
-  if (ci?.highlight) L.push(`✨ <i>“${esc(ci.highlight)}”</i>`);
+  const r: [string, string | undefined][] = [];
+  if (ci?.mood) r.push(["Mood", `${MOOD_FACE[ci.mood]} ${dots(ci.mood)} ${MOOD[ci.mood]}`]);
+  if (ci?.sleep) r.push(["Sleep", SLEEP[ci.sleep] ?? ci.sleep]);
+  if (v.meds.length) r.push(["Medicines", `${v.meds.filter((m) => m.status === "taken").length}/${v.meds.length} taken`]);
+  if (call.agents?.length) r.push(["Agents", call.agents.join(" → ")]);
   const flags = s.flags;
-  if (flags.length) L.push("", `⚠️ <b>Worth a look:</b> ${esc(flags.map((f) => f.evidence).join(" · ").slice(0, 200))}`);
-  const buttons: InlineButton[][] = [
-    [{ text: `💬 Reply to ${n}`, callback_data: `rp:${elder.elderId}` }, { text: "☎️ I'll call her", callback_data: `called:${elder.elderId}` }],
-    [{ text: "☀️ Full day", callback_data: `td:${elder.elderId}` }, ...(open.length ? [{ text: `🛒 List (${open.length})`, callback_data: `nl:${elder.elderId}` }] : [])],
-  ];
-  return { html: L.join("\n"), buttons };
+  return {
+    html: card({
+      icon: "📞", title: `${n}'s check-in is done`,
+      sub: `${hm(elder.tz, call.startedAt ? new Date(call.startedAt) : new Date())}${mins ? ` · ${mins} min` : ""}${call.reason === "consent" ? " · welcome call" : call.reason === "inbound" ? " · she called KaiseHo" : ""}`,
+      body: [esc(sentences(s.family_en, 3)), r.length ? `\n${rows(r)}` : ""],
+      quote: ci?.highlight ? `“${ci.highlight}”` : undefined,
+      note: flags.length ? `⚠️ Worth a look: ${flags.map((f) => f.evidence).join(" · ").slice(0, 200)}` : undefined,
+    }),
+    buttons: [
+      [{ text: `💬 Reply to ${n}`, callback_data: `rp:${elder.elderId}` }, { text: "🤝 Connect me", callback_data: `lc:${elder.elderId}` }],
+      [{ text: "☀️ Full day", callback_data: `td:${elder.elderId}` }, ...(open.length ? [{ text: `🛒 List (${open.length})`, callback_data: `nl:${elder.elderId}` }] : []), { text: "☎️ I'll call her", callback_data: `called:${elder.elderId}` }],
+    ],
+  };
 }
 
 export async function sendCallCard(elder: Elder, call: Call): Promise<void> {
   if (!call.summary || call.reason === "quicktest") return;
-  const card = await callCard(elder, call);
+  const c = await callCard(elder, call);
   const members = (await getRepo().listMembers(elder.familyId)).filter((m) => m.role === "primary" || m.role === "secondary");
   for (const m of members) {
     const chatId = m.telegramChatId ?? (m.role === "primary" ? env.TELEGRAM_DEMO_CHAT_ID : undefined);
-    if (chatId) await send(chatId, card.html, card.buttons);
+    if (chatId) await send(chatId, c.html, c.buttons);
   }
 }
 
 async function needsCard(elder: Elder, me: Member): Promise<{ html: string; buttons: InlineButton[][] }> {
   const needs = (await getRepo().listNeeds(elder.elderId)).filter((x) => x.status !== "done" || Date.now() - Date.parse(x.updatedAt) < 3 * 86400_000).slice(0, 10);
   const n = elder.preferredName;
-  const L = [`🛒 <b>${esc(n)}'s list</b>`, ""];
-  if (!needs.length) L.push("<i>Nothing on the list. KaiseHo adds things when she mentions them in a call.</i>");
-  for (const x of needs) {
+  const lines = needs.map((x) => {
     const who = x.claimedBy?.replace(/^family:\w+$/, "family");
-    L.push(x.status === "open" ? `⬜ ${esc(x.item)}${x.urgency === "soon" ? " · <b>soon</b>" : ""}` : x.status === "claimed" ? `🙋 ${esc(x.item)} · <i>${esc(who ?? "")} is arranging</i>` : `✅ <s>${esc(x.item)}</s> · ${esc(who ?? "done")}`);
-  }
+    return x.status === "open" ? `⬜ ${esc(x.item)}${x.urgency === "soon" ? " · <b>soon</b>" : ""}` : x.status === "claimed" ? `🙋 ${esc(x.item)} · <i>${esc(who ?? "")}</i>` : `✅ <s>${esc(x.item)}</s>`;
+  });
   const gas = gasStatus(elder);
-  if (gas && gas.daysLeft <= 10) L.push("", `⛽ Gas cylinder: refilled ${gas.daysSince} days ago, usually lasts ~${gas.intervalDays}.`);
-  L.push("", `<i>Tap an item to take it. ${esc(n)} hears who's arranging it in her next call.</i>`);
-  const rows: InlineButton[][] = [];
+  const rowsOut: InlineButton[][] = [];
   const shops = (await errands.vendorsFor(elder)).filter((v) => !v.optedOut);
   const shopFor = (cat: string) => shops.find((v) => ({ gas: "gas", medicine: "chemist", groceries: "grocery", repair: "repair" } as Record<string, string>)[cat] === v.kind);
   for (const x of needs) {
     if (x.status === "open") {
       const shop = shopFor(x.category);
-      rows.push([{ text: `🙋 I'll get: ${x.item}`.slice(0, 40), callback_data: `nc:${elder.elderId}:${x.needId}` }, ...(shop ? [{ text: `🤖 Call ${shop.name.replace(/\s*\(.*\)$/, "")}`.slice(0, 34), callback_data: `ek:${x.needId}` }] : [])]);
-    }
-    else if (x.status === "claimed" && x.claimedBy === me.name) rows.push([{ text: `✅ Done: ${x.item}`.slice(0, 60), callback_data: `nd:${elder.elderId}:${x.needId}` }]);
+      rowsOut.push([{ text: `🙋 I'll get ${x.item}`.slice(0, 40), callback_data: `nc:${elder.elderId}:${x.needId}` }, ...(shop ? [{ text: `🤖 Call ${shop.name.replace(/\s*\(.*\)$/, "")}`.slice(0, 34), callback_data: `ek:${x.needId}` }] : [])]);
+    } else if (x.status === "claimed" && x.claimedBy === me.name) rowsOut.push([{ text: `✅ Done: ${x.item}`.slice(0, 60), callback_data: `nd:${elder.elderId}:${x.needId}` }]);
   }
-  return { html: L.join("\n"), buttons: rows.slice(0, 8) };
+  return {
+    html: card({
+      icon: "🛒", title: `${n}'s list`, sub: `${needs.filter((x) => x.status === "open").length} open · ${needs.filter((x) => x.status === "claimed").length} being arranged`,
+      body: lines.length ? lines.join("\n") : "<i>Nothing on the list. KaiseHo adds things when she mentions them.</i>",
+      note: `${gas && gas.daysLeft <= 10 ? `⛽ Gas refilled ${gas.daysSince} days ago (usually lasts ~${gas.intervalDays}). ` : ""}Tap to take an item; ${n} hears who's arranging it.`,
+    }),
+    buttons: rowsOut.slice(0, 8),
+  };
 }
 
 async function medsCard(elder: Elder): Promise<{ html: string; buttons: InlineButton[][] }> {
   const v = await todayView(elder);
   const n = elder.preferredName;
-  const L = [`💊 <b>${esc(n)}'s medicines today</b>`, ""];
-  if (!elder.privacy.shareMedicines) L.push(`<i>${esc(n)} chose to keep medicines private.</i>`);
-  const ICON: Record<string, string> = { taken: "✅", missed: "✗", unsure: "❔", pending: "⏳" };
-  const SLOT: Record<string, string> = { morning: "morning", afternoon: "afternoon", evening: "evening", night: "night" };
-  for (const m of v.meds) L.push(`${ICON[m.status]} ${esc(m.name)} · ${SLOT[m.slot] ?? m.slot}${m.status === "pending" ? " <i>(not asked yet)</i>" : ""}`);
-  if (v.adherence14d !== null) L.push("", `📈 Last 14 days: <b>${v.adherence14d}%</b> of doses taken`);
+  const ICON: Record<string, string> = { taken: "✅", missed: "❌", unsure: "❔", pending: "⏳" };
   const low = (await refills(elder)).filter((r) => r.daysLeft <= 7);
-  if (low.length) L.push(`🔁 Refill soon: ${esc(low.map((r) => `${r.name} (${r.daysLeft} days left)`).join(", "))}`);
-  return { html: L.join("\n"), buttons: [[{ text: "☀️ Today", callback_data: `td:${elder.elderId}` }, { text: "🛒 List", callback_data: `nl:${elder.elderId}` }]] };
+  const body = !elder.privacy.shareMedicines ? `<i>${esc(n)} chose to keep medicines private.</i>`
+    : v.meds.map((m) => `${ICON[m.status]} ${esc(m.name)} <i>· ${m.slot}${m.status === "pending" ? " · not asked yet" : ""}</i>`).join("\n");
+  return {
+    html: card({
+      icon: "💊", title: `${n}'s medicines today`, sub: v.adherence14d !== null ? `${v.adherence14d}% of doses taken in the last 14 days` : undefined,
+      body, note: low.length ? `🔁 Refill soon: ${low.map((r) => `${r.name} (${r.daysLeft} days left)`).join(", ")}` : undefined,
+    }),
+    buttons: [[{ text: "☀️ Today", callback_data: `td:${elder.elderId}` }, { text: "🛒 List", callback_data: `nl:${elder.elderId}` }]],
+  };
 }
 
 function storyPicker(elder: Elder): { html: string; buttons: InlineButton[][] } {
   const n = elder.preferredName;
   const picks = STORY_BANK.slice(0, 18).sort(() => Math.random() - 0.5).slice(0, 3);
   return {
-    html: `📖 <b>What would you like to hear from ${esc(n)}?</b>\n\nPick a question or write your own. KaiseHo asks it in her next call and sends you the story here.`,
-    buttons: [...picks.map((b) => [{ text: b.en.slice(0, 60), callback_data: `sb:${elder.elderId}:${b.id}` }]), [{ text: "✍️ Write my own question", callback_data: `sw:${elder.elderId}` }]],
+    html: card({ icon: "📖", title: `What would you like to hear from ${n}?`, note: "Pick a question or write your own. KaiseHo asks it in her next call and sends you the story here." }),
+    buttons: [...picks.map((b) => [{ text: b.en.slice(0, 60), callback_data: `sb:${elder.elderId}:${b.id}` }]), [{ text: "✍️ Write my own question", callback_data: `sw:${elder.elderId}` }, { text: "📞 Story call now", callback_data: `kh:${elder.elderId}` }]],
   };
 }
 
 function helpCard(ctx: Ctx): { html: string; buttons: InlineButton[][] } {
-  const n = esc(ctx.elder.preferredName);
+  const n = ctx.elder.preferredName;
+  const cmd = (c: string, d: string) => `/${c}  <i>${esc(d)}</i>`;
   return {
-    html: [
-      `🙏 <b>Namaste ${esc(ctx.me.name)}!</b>`,
-      `I'm KaiseHo. I call ${n} every day at ${esc(ctx.elder.callTimeLocal)} and tell you here how she is.`,
-      "",
-      `☀️ /today: how ${n} is right now`,
-      `💬 /tell: a message she hears in her next call`,
-      `🛒 /needs: her list (tap to take an item)`,
-      `💊 /meds: today's medicines and refills`,
-      `⏰ /remind tomorrow 9am eye drops`,
-      `📖 /story: ask her for a story from her life`,
-      `🤖 /errand: KaiseHo phones her shops (gas, chemist, kirana)`,
-      `🧾 /bill: forward a bill, pension or scam SMS (or a photo)`,
-      `🗓️ /plan Ravi visiting Saturday: she'll hear it in her call`,
-      `🗒️ /brief: this week's family brief`,
-      `⚙️ /auto: heat watch, BP watch, calendar, neighbour check…`,
-      `🗓️ /away: pause calls while she travels`,
-      `🎧 /digest: this week's audio digest`,
-      "",
-      `<i>Tip: just type or send a voice note and I'll offer to pass it to ${n}.</i>`,
-    ].join("\n"),
+    html: card({
+      icon: "🙏", title: `Namaste ${ctx.me.name}`, sub: `KaiseHo calls ${n} every day at ${ctx.elder.callTimeLocal} · English, Hindi, Kannada + 7 more`,
+      body: [
+        section("Talk to her", [cmd("connect", `ring you and ${n} together, now`), cmd("tell", "a message for her next call"), cmd("call", "KaiseHo calls her now"), cmd("familycall", "everyone on one call"), cmd("kahani", "story call with Aarav")]),
+        section("Her day", [cmd("today", "how she is right now"), cmd("meds", "medicines and refills"), cmd("remind", "tomorrow 9am eye drops"), cmd("lab", "tests due, book home collection")]),
+        section("Home", [cmd("needs", "her list; tap to take an item"), cmd("errand", "KaiseHo phones her shops"), cmd("bill", "forward a bill, pension or scam SMS"), cmd("hisaab", "maid, milk, newspaper this month")]),
+        section("Family", [cmd("plan", "Ravi visiting Saturday 6pm"), cmd("brief", "this week's family brief"), cmd("auto", "16 automations, on/off"), cmd("agents", "KaiseHo's agent team")]),
+      ],
+      note: `Just type or send a voice note and I'll offer to pass it to ${n}. Forward any bill SMS or photo and I'll track it.`,
+    }),
     buttons: [
-      [{ text: "☀️ Today", callback_data: `td:${ctx.elder.elderId}` }, { text: `💬 Message ${ctx.elder.preferredName}`, callback_data: `rp:${ctx.elder.elderId}` }],
+      [{ text: "☀️ Today", callback_data: `td:${ctx.elder.elderId}` }, { text: "🤝 Connect me", callback_data: `lc:${ctx.elder.elderId}` }],
       [{ text: "🛒 Her list", callback_data: `nl:${ctx.elder.elderId}` }, { text: "📖 Ask a story", callback_data: `sq:${ctx.elder.elderId}` }],
     ],
   };
+}
+
+function lineCard(ctx: Ctx, liveCall: boolean): { html: string; buttons: InlineButton[][] } {
+  const n = ctx.elder.preferredName;
+  const kids = ctx.members.filter((m) => (m.role === "primary" || m.role === "secondary") && m.phone);
+  return {
+    html: card({
+      icon: "🤝", title: `Talk to ${n} now`, sub: liveCall ? `KaiseHo is on a call with ${n} right now` : "Your phone rings first, then hers",
+      body: rows([
+        ["Connect me", `KaiseHo rings you, then ${n}, and joins you. Works on any phone.`],
+        liveCall ? ["Join her call", "her KaiseHo call becomes your call; KaiseHo steps out"] : ["", undefined],
+        ["Family call", `${n} + ${kids.map((k) => k.name).join(" + ")} together`],
+      ]),
+      note: "Calls come from KaiseHo's number.",
+    }),
+    buttons: [
+      ...(liveCall ? [[{ text: "📞 Join her call now", callback_data: `jn:${ctx.elder.elderId}` }]] : []),
+      [{ text: `🤝 Connect me with ${n}`, callback_data: `lk:${ctx.elder.elderId}` }],
+      [{ text: "👨‍👩‍👧 Family call", callback_data: `fc:${ctx.elder.elderId}` }, { text: "📖 Story call", callback_data: `kh:${ctx.elder.elderId}` }],
+    ],
+  };
+}
+
+async function hisaabCard(elder: Elder): Promise<{ html: string; buttons: InlineButton[][] }> {
+  const { monthlyHisaab, SERVICE_ICON } = await import("./household");
+  const h = await monthlyHisaab(elder);
+  const monthName = new Intl.DateTimeFormat("en-IN", { month: "long", timeZone: "UTC" }).format(new Date(`${h.month}-01T00:00:00Z`));
+  return {
+    html: card({
+      icon: "🧹", title: `Ghar ka hisaab · ${monthName}`, sub: `so far: ${rupees(h.total)} · counted from ${elder.preferredName}'s calls`,
+      body: h.lines.length ? h.lines.map((l) => `${SERVICE_ICON[l.service.kind]} <b>${esc(l.service.name)}</b>  ${rupees(l.amount)}${l.paid ? " ✅" : ""}\n<i>    ${esc(l.detail)}</i>`).join("\n") : "<i>No household help added yet. Add the maid, milk or newspaper on the Household page.</i>",
+      note: "Only absences are noted; every other day counts as 'came'.",
+    }),
+    buttons: [[{ text: "☀️ Today", callback_data: `td:${elder.elderId}` }]],
+  };
+}
+
+async function labCard(elder: Elder): Promise<{ html: string; buttons: InlineButton[][] }> {
+  const { labStatus } = await import("./careplus");
+  const tests = await labStatus(elder);
+  const due = tests.filter((t) => t.due && !t.booked);
+  return {
+    html: card({
+      icon: "🧪", title: `${elder.preferredName}'s lab tests`, sub: due.length ? `${due.length} due` : "nothing due",
+      body: tests.map((t) => `${t.booked ? "📅" : t.due ? "🔴" : "🟢"} <b>${esc(t.name)}</b>  <i>${t.booked ? `home collection booked ${esc(t.nextBooked ?? "")}` : t.due ? `due${t.overdueDays ? `, ${t.overdueDays} days overdue` : ""}` : `next ${t.dueOn}`}${t.fasting ? " · fasting" : ""}</i>`).join("\n") || "<i>No tests saved.</i>",
+      note: due.length ? "One tap and KaiseHo phones her lab for a home collection; she's told when to stop eating and who to let in." : undefined,
+    }),
+    buttons: due.length ? [[{ text: "🧪 Book home collection", callback_data: `lb:${elder.elderId}` }]] : [],
+  };
+}
+
+function agentsCard(): string {
+  return card({
+    icon: "🤖", title: "KaiseHo's agent team", sub: "English by default · switches to her language on its own",
+    body: [
+      rows([["Saathi", "the daily call: precise, 90 seconds"], ["Sehat Didi", "symptoms and the stroke check (smile, arms, speech)"], ["Chaukidar", "scam calls: firm, slow, reassuring"], ["Munshi ji", "bills, pension, paperwork, orders"],
+        ["Dukaan agent", "phones her gas agency, chemist, kirana, lab"], ["Clinic agent", "books Dr. Rao"], ["Setu", "connects you and her on one call"]]),
+    ],
+    note: "Saathi hands the live call to a specialist (new voice) and back. In an emergency, every family phone rings at once: press 1 if you're going.",
+  });
 }
 
 // ---------------------------------------------------------------- actions
@@ -454,7 +524,7 @@ export async function handleUpdate(update: TgUpdate): Promise<void> {
     const ctx = await ctxFor(chatId);
     if (!ctx) { await send(chatId, "🙏 <b>Welcome to KaiseHo.</b>\nOpen the family dashboard, tap <b>Link Telegram</b> to get your code, then send <code>/start your-code</code>."); return; }
     const h = helpCard(ctx);
-    await send(chatId, `${member ? "✅ <b>Linked!</b> " : ""}${h.html}`, h.buttons);
+    await sendMenu(chatId, ctx.elder.preferredName, `${member ? "✅ <b>Linked!</b>\n" : ""}${h.html}`, h.buttons);
     return;
   }
 
@@ -483,8 +553,10 @@ export async function handleUpdate(update: TgUpdate): Promise<void> {
   }
 
   const [cmdRaw, ...rest] = text.split(/\s+/);
-  const cmd = cmdRaw?.startsWith("/") ? cmdRaw.slice(1).split("@")[0].toLowerCase() : "";
-  const arg = rest.join(" ").trim();
+  const menu = menuCommand(text);
+  const cmd = menu ?? (cmdRaw?.startsWith("/") ? cmdRaw.slice(1).split("@")[0].toLowerCase() : "");
+  if (menu) takePending(chatId);
+  const arg = menu ? "" : rest.join(" ").trim();
 
   if (!cmd && text) {
     const p = takePending(chatId);
@@ -577,13 +649,41 @@ export async function handleUpdate(update: TgUpdate): Promise<void> {
       return;
     }
     case "auto": case "automations": case "recipes": { const c = await autoCard(ctx); await send(chatId, c.html, c.buttons); return; }
+    case "connect": case "line": case "setu": {
+      const live = (await getRepo().listCalls(ctx.elder.elderId)).some((c) => (c.status === "in_progress" || c.status === "ringing") && c.callSid && c.mode === "live");
+      const c = lineCard(ctx, live); await send(chatId, c.html, c.buttons); return;
+    }
+    case "familycall": case "parivaar":
+      await send(chatId, card({ icon: "👨‍👩‍👧", title: `Family call with ${n}?`, sub: "Everyone's phone rings now", body: rows([["Who", [n, ...ctx.members.filter((m) => (m.role === "primary" || m.role === "secondary") && m.phone).map((m) => m.name)].join(", ")], ["Opens with", "a 20-second update from this week"]]) }), [[{ text: "✅ Ring everyone", callback_data: `fc:${ctx.elder.elderId}` }, { text: "✖ Not now", callback_data: "cx" }]]);
+      return;
+    case "kahani": case "storycall": {
+      const ask = (await getRepo().listStoryAsks(ctx.elder.elderId)).find((a) => a.status === "waiting");
+      const kid = ctx.members.find((m) => m.role === "grandchild");
+      await send(chatId, card({ icon: "📖", title: `Dadi ki Kahani`, sub: `${n} + ${kid?.name ?? "the grandchild"} on one call`, quote: ask?.question ?? "How did you celebrate Diwali when you were a little girl?", note: "KaiseHo asks her this, then stays quiet." }), [[{ text: "✅ Start story call", callback_data: `kh:${ctx.elder.elderId}` }, { text: "🎙 + record for story book", callback_data: `kr:${ctx.elder.elderId}` }]]);
+      return;
+    }
+    case "hisaab": { const c = await hisaabCard(ctx.elder); await send(chatId, c.html, c.buttons); return; }
+    case "lab": case "labs": { const c = await labCard(ctx.elder); await send(chatId, c.html, c.buttons); return; }
+    case "agents": case "team": await send(chatId, agentsCard()); return;
+    case "fast": case "vrat": {
+      const { logFast } = await import("./careplus");
+      const r = await logFast(ctx.elder, { occasion: arg || undefined, source: "family" });
+      await send(chatId, card({ icon: "🪔", title: `Fast noted for ${r.date}`, body: r.meds.length ? rows([["Her diabetes medicines", r.meds.join(", ")], ["Doctor's plan", r.planText ?? "not saved yet: add it on the Household page"]]) : "No diabetes medicines: she'll be reminded to drink water." }));
+      return;
+    }
+    case "bills": {
+      const { billsSummary } = await import("./bills");
+      const s2 = await billsSummary(ctx.elder);
+      await send(chatId, card({ icon: "🧾", title: `${n}'s bills`, sub: `${rupees(s2.stats.dueTotal)} due · ${s2.stats.scamsFlagged} scam message${s2.stats.scamsFlagged === 1 ? "" : "s"} caught`, body: s2.due.length ? s2.due.map((b) => `${b.overdue ? "🔴" : "🟡"} <b>${esc(b.provider)}</b> ${rupees(b.amount)} <i>· due ${esc(b.dueLabel ?? "soon")} · ${b.payer === "elder" ? `${esc(n)} pays` : "family pays"}</i>`).join("\n") : "<i>Nothing due. 🎉</i>", note: "Forward any bill SMS or photo here and I'll track it." }), s2.due.slice(0, 3).map((b) => [{ text: `✅ Paid: ${b.provider}`.slice(0, 40), callback_data: `bp:${b.billId}` }]));
+      return;
+    }
     case "calendar": case "sheet": await sendLinks(ctx); return;
     case "brain": case "mind": {
       const s = await mindSummary(ctx.elder);
       await send(chatId, `🧩 <b>${esc(n)}'s mind gym</b>\n${esc(s.headline)}\n${s.kinds.filter((k) => k.played).map((k) => `• ${esc(k.label)}: ${k.recentAvg ?? "–"}% lately${k.usualAvg !== null ? ` (usual ${k.usualAvg}%)` : ""}`).join("\n")}\n<i>${esc(s.note)}</i>`);
       return;
     }
-    default: { const h = helpCard(ctx); await send(chatId, h.html, h.buttons); }
+    default: { const h = helpCard(ctx); await sendMenu(chatId, n, h.html, h.buttons); }
   }
 }
 
@@ -597,7 +697,8 @@ async function handleCallback(cb: NonNullable<TgUpdate["callback_query"]>): Prom
     const alert = ["ack", "nh", "lv"].includes(action) && a1 ? await repo.getAlert(a1) : undefined;
     const ERRAND_ACTIONS = ["ea", "ex", "em", "ev", "es", "er", "ed", "et"];
     const errandElder = ERRAND_ACTIONS.includes(action) ? await elderOfErrand(a1) : action === "ek" ? await elderOfNeed(a1)
-      : ["bp", "be", "bx"].includes(action) ? await elderOfBill(a1) : action === "dt" ? await elderOfBrief(a1) : undefined;
+      : ["bp", "be", "bx"].includes(action) ? await elderOfBill(a1) : action === "dt" ? await elderOfBrief(a1)
+      : ["lg", "le"].includes(action) && a1 ? (await repo.getBridge(a1))?.elderId : undefined;
     const ctx = await ctxFor(chatId, alert?.elderId ?? errandElder ?? (a1?.startsWith("eld_") ? a1 : undefined));
     if (!ctx) { await answerCallback(cb.id, "This chat isn't linked yet. Send /start your-code."); return; }
     const { elder, me } = ctx;
@@ -795,6 +896,66 @@ async function handleCallback(cb: NonNullable<TgUpdate["callback_query"]>): Prom
         return;
       }
       case "cl": await sendLinks(ctx); await answerCallback(cb.id, ""); return;
+      // ---- family line (Setu) ----
+      case "lc": {
+        const live = (await repo.listCalls(elder.elderId)).some((c) => (c.status === "in_progress" || c.status === "ringing") && c.callSid && c.mode === "live");
+        const c = lineCard(ctx, live); await send(chatId, c.html, c.buttons); await answerCallback(cb.id, ""); return;
+      }
+      case "lk": {
+        const b = await line.connectFamily(elder, me.memberId, `family:${me.memberId}`, "wants to talk");
+        await line.postBridgeCard(b);
+        await answerCallback(cb.id, b.mode === "simulated" ? "Simulated: no phone set up" : "Your phone will ring now 📞");
+        return;
+      }
+      case "jn": {
+        const b = await line.joinLiveCall(elder, me.memberId, `family:${me.memberId}`, "joining her call");
+        await line.postBridgeCard(b);
+        await answerCallback(cb.id, "Moving her call to you: your phone rings now 📞");
+        return;
+      }
+      case "fc": {
+        const b = await line.startGroupCall(elder, "parivaar", `family:${me.memberId}`, {});
+        await line.postBridgeCard(b);
+        await edit(chatId, msgId, `${pressedHtml}\n\n📞 <i>Ringing ${esc(b.legs.map((l) => l.who).join(", "))}…</i>`);
+        await answerCallback(cb.id, "Ringing everyone 📞");
+        return;
+      }
+      case "kh": case "kr": {
+        const b = await line.startGroupCall(elder, "kahani", `family:${me.memberId}`, { record: action === "kr" });
+        await line.postBridgeCard(b);
+        await edit(chatId, msgId, `${pressedHtml}\n\n📖 <i>Story call ringing: ${esc(b.legs.map((l) => l.who).join(" + "))}</i>`);
+        await answerCallback(cb.id, "Story time 📖");
+        return;
+      }
+      case "lg": { await line.claimFromTelegram(a1, me.name); await answerCallback(cb.id, "Thank you. Everyone knows you're going 🏃"); return; }
+      case "le": { await line.endBridge(a1, me.name); await answerCallback(cb.id, "Call ended"); return; }
+      // ---- care plus + household ----
+      case "lb": {
+        const { labStatus, bookLabTests } = await import("./careplus");
+        const due = (await labStatus(elder)).filter((t) => t.due && !t.booked);
+        if (!due.length) { await answerCallback(cb.id, "Nothing due"); return; }
+        const e = await bookLabTests(elder, due.map((t) => t.testId), { actor: `family:${me.memberId}`, name: me.name });
+        await edit(chatId, msgId, `${pressedHtml}\n\n🧪 <i>${esc(me.name)} asked KaiseHo to book a home collection (${esc(due.map((t) => t.name).join(", "))}) · ${now}</i>`);
+        await answerCallback(cb.id, e.status === "queued" ? "KaiseHo is calling the lab 📞" : "Request created");
+        return;
+      }
+      case "ld": {
+        const { labStatus } = await import("./careplus");
+        for (const t of (await labStatus(elder)).filter((x) => x.due)) await repo.putLabTest({ elderId: t.elderId, testId: t.testId, name: t.name, everyDays: t.everyDays, fasting: t.fasting, lastDone: localDate(elder.tz) });
+        await edit(chatId, msgId, `${pressedHtml}\n\n✓ <i>${esc(me.name)}: already done</i>`);
+        await answerCallback(cb.id, "Marked done ✓");
+        return;
+      }
+      case "hp": {
+        const { markPaid } = await import("./household");
+        if (!a2 || !(cb.data ?? "").split(":")[3]) break;
+        await markPaid(elder, a2, (cb.data ?? "").split(":")[3], me.name);
+        await edit(chatId, msgId, `${pressedHtml}\n\n✅ <i>Paid · ${esc(me.name)}, ${now}</i>`);
+        await answerCallback(cb.id, "Marked paid ✅");
+        return;
+      }
+      case "hs": await edit(chatId, msgId, `${pressedHtml}\n\n🙋 <i>${esc(me.name)} is sorting it out · ${now}</i>`); await answerCallback(cb.id, "Thanks 🙏"); return;
+      case "hh": { const c = await hisaabCard(elder); await send(chatId, c.html, c.buttons); await answerCallback(cb.id, ""); return; }
       case "aw": {
         const html = await setAway(ctx, Number(a2 ?? 0));
         await edit(chatId, msgId, html);

@@ -25,6 +25,7 @@ import { cardUrl, ensureCardToken } from "../card";
 import { askStory, storyBook } from "../stories";
 import { mindSummary } from "../mindgym";
 import { AUTOMATION_FAMILY_TOOLS } from "./automationTools";
+import { TEAM_FAMILY_TOOLS } from "./teamTools";
 import { addVendor, cancelErrand, createErrand, errandsSummary, isOpenAt, itemsText, KIND_LABEL, vendorsFor } from "../errands";
 
 /**
@@ -454,4 +455,5 @@ export const FAMILY_TOOLS = {
     },
   }),
   ...AUTOMATION_FAMILY_TOOLS,
+  ...TEAM_FAMILY_TOOLS,
 };

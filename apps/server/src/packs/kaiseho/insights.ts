@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LANG_NAME } from "@kaiseho/shared";
 import type { Call, CallSummary, Elder, Memory, Turn } from "@kaiseho/shared";
 import { redactPII } from "../../control/redact";
 import { llmJson } from "../../engine/llm";
@@ -97,7 +98,7 @@ export function rulesInsight(elder: Elder, facts: CallFacts): Insight {
   if (facts.messagesFromElder.length) s.push(`${p.She} sent you a message: "${facts.messagesFromElder[0]}".`);
   if (!s.length) s.push(`${n} picked up and the check-in was short.`);
 
-  const L = NATIVE[elder.primaryLanguage] ?? NATIVE.en;
+  const L = elder.primaryLanguage === "kn" ? NATIVE.kn : elder.primaryLanguage === "hi" ? NATIVE.hi : NATIVE.en;
   const native = [
     facts.mood ? `${L.who} ${L.mood(facts.mood)}.` : "",
     taken.length ? `${taken.map((m) => m.name.split(" ")[0]).join(", ")}: ${L.meds} ✓.` : "",
@@ -127,7 +128,7 @@ wellbeing{appetite?:"good"|"ok"|"low" (from what she ate), social?:"met_people"|
 
 export async function runInsightPass(elder: Elder, call: Call, turns: Turn[], analysis: Record<string, unknown>, memories: Memory[]): Promise<{ insight: Insight; source: CallSummary["source"] }> {
   const facts = await gatherFacts(elder, call);
-  const lang = { kn: "Kannada", hi: "Hindi", en: "English" }[elder.primaryLanguage];
+  const lang = LANG_NAME[elder.primaryLanguage] ?? "English";
   const llm = await llmJson({
     system: SYSTEM,
     schema: InsightSchema,

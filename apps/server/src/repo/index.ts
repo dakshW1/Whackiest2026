@@ -1,5 +1,5 @@
 import type {
-  Alert, Audit, Call, CheckIn, Appointment, Consent, Digest, Elder, Family, FamilyCall, Medication, MedLog, Member, Memory, Message, Need, Nudge, Occasion, Vital, Reminder, Turn, Story, StoryAsk, GameResult, Vendor, Errand, Automation, DayAdvisory, Bill, FamilyPlan, FamilyBrief,
+  Alert, Audit, Call, CheckIn, Appointment, Consent, Digest, Elder, Family, FamilyCall, Medication, MedLog, Member, Memory, Message, Need, Nudge, Occasion, Vital, Reminder, Turn, Story, StoryAsk, GameResult, Vendor, Errand, Automation, DayAdvisory, Bill, FamilyPlan, FamilyBrief, Bridge, HouseholdService, ServiceLog, HisaabPayment, LabTest, FastDay, HealthCheck,
 } from "@kaiseho/shared";
 import { env } from "../env";
 import { DynamoRepo } from "./dynamoRepo";
@@ -99,6 +99,22 @@ export interface Repo {
   deletePlan(familyId: string, planId: string): Promise<void>;
   putBrief(b: FamilyBrief): Promise<void>;
   listBriefs(elderId: string): Promise<FamilyBrief[]>;
+  // family line, household, care plus
+  putBridge(b: Bridge): Promise<void>;
+  getBridge(bridgeId: string): Promise<Bridge | undefined>;
+  listBridges(elderId: string): Promise<Bridge[]>;
+  putService(s: HouseholdService): Promise<void>;
+  listServices(elderId: string): Promise<HouseholdService[]>;
+  putServiceLog(l: ServiceLog): Promise<void>;
+  listServiceLogs(elderId: string, sinceDate?: string): Promise<ServiceLog[]>;
+  putHisaabPayment(p: HisaabPayment): Promise<void>;
+  listHisaabPayments(elderId: string): Promise<HisaabPayment[]>;
+  putLabTest(t: LabTest): Promise<void>;
+  listLabTests(elderId: string): Promise<LabTest[]>;
+  putFastDay(f: FastDay): Promise<void>;
+  listFastDays(elderId: string): Promise<FastDay[]>;
+  putHealthCheck(h: HealthCheck): Promise<void>;
+  listHealthChecks(elderId: string): Promise<HealthCheck[]>;
 
   // memories
   putMemory(m: Memory): Promise<void>;

@@ -1,6 +1,6 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import QRCode from "qrcode";
-import type { Elder } from "@kaiseho/shared";
+import { LANG_NAME, type Elder } from "@kaiseho/shared";
 import { env } from "../../env";
 import { getRepo } from "../../repo";
 import { escapeHtml } from "../../engine/notify/telegram";
@@ -54,7 +54,7 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.12em;color:var(--mute
 .row span{color:var(--muted)}a.tel{color:inherit}.foot{color:var(--muted);font-size:13px;margin-top:18px}
 </style></head><body><main>
 <div class="sos"><span>In an emergency call 112</span><a href="tel:112">Call 112</a></div>
-<h1>${e(elder.name)}${elder.age ? `, ${elder.age}` : ""}</h1><p class="sub">${e(elder.city)} · speaks ${e(elder.languages.map((l) => ({ kn: "Kannada", hi: "Hindi", en: "English" })[l]).join(", "))}</p>
+<h1>${e(elder.name)}${elder.age ? `, ${elder.age}` : ""}</h1><p class="sub">${e(elder.city)} · speaks ${e(elder.languages.map((l) => LANG_NAME[l] ?? l).join(", "))}</p>
 <section><h2>Health</h2>${row("Conditions", e(elder.conditions.join(", ") || "none listed"))}${row("Allergies", e(elder.allergies?.join(", ") || "none known"))}${elder.bloodGroup ? row("Blood group", e(elder.bloodGroup)) : ""}</section>
 <section><h2>Medicines</h2>${meds.map((m) => row(`${m.name} ${m.dose}`, e(m.slots.join(", ")))).join("") || "<p>None listed</p>"}</section>
 ${vit.kinds.length ? `<section><h2>Recent readings</h2>${vit.kinds.map((k) => row(k.label, e(k.latest?.text.replace(/^\S+\s/, "") ?? "—"))).join("")}</section>` : ""}

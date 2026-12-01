@@ -48,6 +48,10 @@ import { ensureFeedToken, feedUrls } from "../packs/kaiseho/feeds";
 import { smsReady } from "../engine/sms";
 import { bridgeReady } from "../engine/bridge";
 import type { AutomationId } from "@kaiseho/shared";
+import * as fline from "../packs/kaiseho/familyLine";
+import * as home from "../packs/kaiseho/household";
+import * as care from "../packs/kaiseho/careplus";
+import { twilioReady } from "../engine/twilio";
 
 /** Dashboard REST API (plan.md Section 12.1). Family-scoped; every output via filterForFamily. */
 export const api = new Hono();
@@ -599,3 +603,101 @@ api.post("/elders/:id/brief/:bid/take/:n", async (c) => {
   return c.json({ ok: true, brief: await takeDecision(elder, c.req.param("bid"), Number(c.req.param("n")), "Ravi") });
 });
 api.post("/family/feeds/rotate", async (c) => c.json({ ok: true, ...feedUrls(await ensureFeedToken(DEMO.familyId, true)) }));
+
+// ---------- Family line (Setu): bridges, group calls, emergency ring-all ----------
+const TEAM_INFO = () => [
+  { id: "saathi", name: "Saathi", role: "Daily call · precise, 90 seconds · hands over to specialists", voice: "Neeraj (warm Hindi)", configured: Boolean(env.ELEVENLABS_AGENT_ID) },
+  { id: "sehat", name: "Sehat Didi", role: "Symptoms, stroke check (smile · arms · speech), red flags → family rings", voice: "Sarah (calm)", configured: Boolean(env.ELEVENLABS_SEHAT_AGENT_ID) },
+  { id: "chaukidar", name: "Chaukidar", role: "Scam calls: firm, slow, reassuring; tells the family", voice: "Bill (wise)", configured: Boolean(env.ELEVENLABS_CHAUKIDAR_AGENT_ID) },
+  { id: "munshi", name: "Munshi ji", role: "Bills, pension, paperwork, shop orders", voice: "Eric (trustworthy)", configured: Boolean(env.ELEVENLABS_MUNSHI_AGENT_ID) },
+  { id: "dukaan", name: "Dukaan agent", role: "Phones her gas agency, chemist, kirana, lab", voice: "Neeraj", configured: Boolean(env.ELEVENLABS_ERRAND_AGENT_ID) },
+  { id: "clinic", name: "Clinic agent", role: "Books Dr. Rao", voice: "Neeraj", configured: Boolean(env.ELEVENLABS_CLINIC_AGENT_ID) },
+  { id: "setu", name: "Setu", role: "Connects family and her on one phone call (no AI in the middle)", voice: "KaiseHo voice clips", configured: twilioReady() },
+];
+api.get("/agents", (c) => c.json({ team: TEAM_INFO(), languages: ["English", "Hindi", "Kannada", "Tamil", "Telugu", "Marathi", "Bengali", "Gujarati", "Malayalam", "Punjabi"] }));
+api.get("/elders/:id/line", async (c) => {
+  const elder = await elderOr404(c.req.param("id"));
+  return c.json({ ...(await fline.lineSummary(elder)), team: TEAM_INFO() });
+});
+api.post("/elders/:id/line/connect", async (c) => {
+  const elder = await elderOr404(c.req.param("id"));
+  const b = z.object({ memberId: z.string().default("mem_ravi") }).parse(await c.req.json().catch(() => ({})));
+  const br = await fline.connectFamily(elder, b.memberId, ACTOR, "wants to talk");
+  await fline.postBridgeCard(br);
+  return c.json({ ok: true, bridge: br });
+});
+api.post("/elders/:id/line/join", async (c) => {
+  const elder = await elderOr404(c.req.param("id"));
+  const b = z.object({ memberId: z.string().default("mem_ravi") }).parse(await c.req.json().catch(() => ({})));
+  const br = await fline.joinLiveCall(elder, b.memberId, ACTOR, "joining her call");
+  await fline.postBridgeCard(br);
+  return c.json({ ok: true, bridge: br });
+});
+api.post("/elders/:id/line/group", async (c) => {
+  const elder = await elderOr404(c.req.param("id"));
+  const b = z.object({ kind: z.enum(["parivaar", "kahani"]), question: z.string().min(8).max(160).optional(), record: z.boolean().optional() }).parse(await c.req.json());
+  let intro: string | undefined;
+  if (b.kind === "parivaar") { const { latestBrief } = await import("../packs/kaiseho/familyBrief"); const br0 = await latestBrief(elder); intro = br0 ? `This week: ${br0.headline}` : undefined; }
+  const br = await fline.startGroupCall(elder, b.kind, ACTOR, { question: b.question, record: b.record, intro });
+  await fline.postBridgeCard(br);
+  return c.json({ ok: true, bridge: br });
+});
+api.post("/elders/:id/line/drill", async (c) => {
+  const elder = await elderOr404(c.req.param("id"));
+  const alert = await createAlert({ elder, severity: "watch", type: "bridge", title: "Emergency drill", body: `A KaiseHo drill: every family phone rings at once. Press 1 if you'd go to ${elder.preferredName}, press 2 to be connected to her.`, data: { drill: true } });
+  const br = await fline.emergencyRingAll(elder, alert, `This is only a drill. If this were real, ${elder.preferredName} would need help now.`);
+  await fline.postBridgeCard(br);
+  return c.json({ ok: true, bridge: br });
+});
+api.post("/line/:bridgeId/end", async (c) => c.json({ ok: true, bridge: await fline.endBridge(c.req.param("bridgeId"), "Ravi") }));
+api.post("/line/:bridgeId/claim", async (c) => c.json({ ok: true, bridge: await fline.claimFromTelegram(c.req.param("bridgeId"), "Ravi") }));
+
+// ---------- Household (Ghar ka hisaab) + care plus ----------
+api.get("/elders/:id/home", async (c) => {
+  const elder = await elderOr404(c.req.param("id"));
+  const month = c.req.query("month") ?? undefined;
+  const today = localDate(elder.tz);
+  const [hisaab, services, logs, labs, fasts, checks, meds] = await Promise.all([
+    home.monthlyHisaab(elder, month), home.servicesFor(elder), repo.listServiceLogs(elder.elderId, `${month ?? today.slice(0, 7)}-01`),
+    care.labStatus(elder), repo.listFastDays(elder.elderId), repo.listHealthChecks(elder.elderId), care.takesDiabetesMeds(elder),
+  ]);
+  return c.json({ hisaab, services, logs, labs, fasts: fasts.filter((f) => f.date >= today).slice(0, 6), fastingPlan: elder.fastingPlan ?? null, diabetesMeds: meds, healthChecks: checks.slice(0, 6) });
+});
+api.post("/elders/:id/home/services", async (c) => {
+  const elder = await elderOr404(c.req.param("id"));
+  const b = z.object({ kind: z.enum(["maid", "cook", "milk", "newspaper", "driver", "watchman", "other"]), name: z.string().min(2).max(40), monthly: z.number().positive().optional(), paidLeaves: z.number().int().min(0).max(10).optional(), rate: z.number().positive().optional(), dailyQty: z.number().positive().max(10).optional(), payDay: z.number().int().min(1).max(28).optional(), days: z.array(z.number().int().min(0).max(6)).optional() }).parse(await c.req.json());
+  return c.json({ ok: true, service: await home.addService(elder, b) });
+});
+api.post("/elders/:id/home/log", async (c) => {
+  const elder = await elderOr404(c.req.param("id"));
+  const b = z.object({ serviceId: z.string(), status: z.enum(["came", "absent", "extra", "partial"]), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), qty: z.number().positive().max(20).optional() }).parse(await c.req.json());
+  return c.json({ ok: true, ...(await home.logService(elder, b.serviceId, b.status, { date: b.date, qty: b.qty, source: "family" })) });
+});
+api.post("/elders/:id/home/paid", async (c) => {
+  const elder = await elderOr404(c.req.param("id"));
+  const b = z.object({ serviceId: z.string(), month: z.string().regex(/^\d{4}-\d{2}$/) }).parse(await c.req.json());
+  await home.markPaid(elder, b.serviceId, b.month, "Ravi");
+  return c.json({ ok: true });
+});
+api.put("/elders/:id/fasting-plan", async (c) => {
+  const elder = await elderOr404(c.req.param("id"));
+  const b = z.object({ text: z.string().min(10).max(300) }).parse(await c.req.json());
+  return c.json({ ok: true, plan: (await care.setFastingPlan(elder, b.text, "Ravi")).fastingPlan });
+});
+api.post("/elders/:id/fast", async (c) => {
+  const elder = await elderOr404(c.req.param("id"));
+  const b = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), occasion: z.string().max(40).optional() }).parse(await c.req.json().catch(() => ({})));
+  return c.json({ ok: true, ...(await care.logFast(elder, { date: b.date, occasion: b.occasion, source: "family" })) });
+});
+api.post("/elders/:id/labs/book", async (c) => {
+  const elder = await elderOr404(c.req.param("id"));
+  const b = z.object({ testIds: z.array(z.string()).min(1) }).parse(await c.req.json());
+  return c.json({ ok: true, errand: await care.bookLabTests(elder, b.testIds, { actor: ACTOR, name: "Ravi" }) });
+});
+api.post("/elders/:id/labs/:testId/done", async (c) => {
+  const elder = await elderOr404(c.req.param("id"));
+  const t = (await repo.listLabTests(elder.elderId)).find((x) => x.testId === c.req.param("testId"));
+  if (!t) return c.json({ error: "unknown test" }, 404);
+  await repo.putLabTest({ ...t, lastDone: localDate(elder.tz), nextBooked: undefined, errandId: undefined });
+  return c.json({ ok: true });
+});

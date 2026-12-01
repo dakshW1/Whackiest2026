@@ -18,6 +18,7 @@ export type Severity = z.infer<typeof Severity>;
 export const AlertType = z.enum([
   "scam", "emergency", "no_answer", "missed_meds", "low_mood", "refill", "pause", "message", "health_change", "appointment",
   "pension", "occasion", "vital", "need", "story", "mind", "errand", "advisory", "bill", "plan", "automation",
+  "bridge", "checkin", "household", "fasting", "lab", "voice",
 ]);
 export type AlertType = z.infer<typeof AlertType>;
 
@@ -33,7 +34,12 @@ export type ScamPattern = z.infer<typeof ScamPattern>;
 export const ScamVerdict = z.enum(["likely_scam", "possible_scam", "probably_safe"]);
 export type ScamVerdict = z.infer<typeof ScamVerdict>;
 
-export type Lang = "en" | "hi" | "kn";
+/** Languages KaiseHo speaks. English is the default; the agents switch automatically when she speaks another. */
+export type Lang = "en" | "hi" | "kn" | "ta" | "te" | "mr" | "bn" | "gu" | "ml" | "pa";
+export const LANGS: Lang[] = ["en", "hi", "kn", "ta", "te", "mr", "bn", "gu", "ml", "pa"];
+export const LANG_NAME: Record<Lang, string> = {
+  en: "English", hi: "Hindi", kn: "Kannada", ta: "Tamil", te: "Telugu", mr: "Marathi", bn: "Bengali", gu: "Gujarati", ml: "Malayalam", pa: "Punjabi",
+};
 
 // ---------- risk tiers (Section 6.2) ----------
 export const TIERS = ["T0", "T1", "T2", "T3"] as const;
@@ -60,10 +66,11 @@ export interface Member {
   familyId: string;
   memberId: string;
   name: string;
-  relation: "son" | "daughter" | "spouse" | "neighbour" | "other";
+  relation: "son" | "daughter" | "spouse" | "neighbour" | "grandchild" | "other";
   phone?: string;
   telegramChatId?: string;
-  role: "primary" | "secondary" | "neighbour";
+  /** grandchild: joins story calls only, never gets alerts. */
+  role: "primary" | "secondary" | "neighbour" | "grandchild";
   alertLevels: Severity[];
   language: Lang;
 }
@@ -107,6 +114,8 @@ export interface Elder {
   gas?: { lastRefill?: string; intervalDays?: number };
   /** How KaiseHo sounds to her: "clear" = short and to the point, "warm" = chatty and affectionate. Her choice. */
   voiceStyle?: VoiceStyle;
+  /** Her doctor's written plan for fasting days (Ekadashi, Navratri...): only the family sets it, KaiseHo only repeats it. */
+  fastingPlan?: { text: string; setBy: string; setAt: string };
   /** Expiring read-only link to her doctor brief, for the doctor (Automations: doctor_brief). */
   doctorShare?: { token: string; expiresAt: string; appointmentId?: string };
   createdAt: string;
@@ -204,7 +213,7 @@ export interface CheckIn {
   updatedAt: string;
 }
 
-export type CallReason = "daily" | "consent" | "reminder" | "callback" | "followup" | "checkin" | "message" | "briefing";
+export type CallReason = "daily" | "consent" | "reminder" | "callback" | "followup" | "checkin" | "message" | "briefing" | "inbound";
 
 export interface CallSummary {
   family_en: string;
@@ -233,6 +242,12 @@ export interface Call {
   qualityChecks?: Record<string, boolean>;
   /** Voice vitality from turn timings: speaking pace and how long she takes to reply. */
   voice?: { wpm: number; replyGapSec: number; turns: number };
+  /** Inbound: who rang the KaiseHo number (elder / family member / shop / unknown). */
+  inbound?: { kind: "elder" | "family" | "vendor" | "unknown"; who?: string; seconds?: number; /** What a child/shop/stranger said (never treated as her check-in). */ note?: string };
+  /** Specialist agents that took over during the call (Sehat, Chaukidar, Munshi). */
+  agents?: string[];
+  /** A family member joined this live call (Setu). */
+  joinedBy?: string;
 }
 
 export interface Turn {
@@ -462,7 +477,8 @@ export interface Errand {
 // ---------- Automations (docs/n8n.md): built in today, n8n plugs in later ----------
 export type AutomationId =
   | "calendar_sync" | "doctor_brief" | "heat_watch" | "bills_pension"
-  | "bp_watch" | "sunday_brief" | "neighbour_sms" | "health_sheet";
+  | "bp_watch" | "sunday_brief" | "neighbour_sms" | "health_sheet"
+  | "checkin_call" | "voice_watch" | "lab_due" | "refill_autopilot" | "parivaar_call" | "kahani_call" | "hisaab" | "fasting_guard";
 
 /** One family's switch for one automation ("recipe"). */
 export interface Automation {
@@ -562,6 +578,100 @@ export interface FamilyBrief {
   createdAt: string;
 }
 
+// ---------- Family line (Setu): live bridges, group calls, emergency ring-all ----------
+export type BridgeKind = "connect" | "join_live" | "emergency" | "parivaar" | "kahani";
+export type LegStatus = "queued" | "ringing" | "answered" | "joined" | "pressed1" | "pressed2" | "declined" | "no_answer" | "busy" | "failed" | "left" | "completed" | "cancelled";
+export interface BridgeLeg {
+  legId: string;
+  who: string;
+  relation: string;
+  role: "elder" | "family" | "neighbour" | "grandchild";
+  memberId?: string;
+  phoneMasked: string;
+  callSid?: string;
+  status: LegStatus;
+  digit?: string;
+  intro?: string;
+  updatedAt: string;
+}
+/** A real phone bridge between Amma and her family (Twilio conference), or an emergency ring-all. */
+export interface Bridge {
+  familyId: string;
+  elderId: string;
+  bridgeId: string;
+  kind: BridgeKind;
+  conference: string;
+  status: "ringing" | "live" | "ended" | "failed";
+  mode: "live" | "simulated";
+  legs: BridgeLeg[];
+  reason: string;
+  createdBy: string;
+  alertId?: string;
+  claimedBy?: string;
+  /** Story calls: the question, and the recording/transcript if the family switched recording on. */
+  storyQuestion?: string;
+  storyId?: string;
+  recordingUrl?: string;
+  createdAt: string;
+  updatedAt: string;
+  endedAt?: string;
+}
+
+// ---------- Household (Ghar ka hisaab): maid, cook, milk, newspaper, driver ----------
+export type ServiceKind = "maid" | "cook" | "milk" | "newspaper" | "driver" | "watchman" | "other";
+export interface HouseholdService {
+  familyId: string;
+  elderId: string;
+  serviceId: string;
+  kind: ServiceKind;
+  name: string; // "Sunita (maid)", "Nandini milk"
+  /** Monthly salary (maid, cook, driver) or price per unit (milk per litre, newspaper per day). */
+  pay: { type: "monthly"; amount: number; paidLeaves: number } | { type: "per_unit"; rate: number; unit: string; dailyQty: number };
+  /** Days of the week they come (0 = Sunday); empty = every day. */
+  days: number[];
+  payDay: number; // day of month
+  /** Ask about attendance in her call (only on days they're expected). */
+  askInCall: boolean;
+  active: boolean;
+  createdAt: string;
+}
+export interface ServiceLog {
+  elderId: string;
+  serviceId: string;
+  date: string;
+  status: "came" | "absent" | "extra" | "partial";
+  qty?: number;
+  note?: string;
+  source: "voice" | "family";
+  createdAt: string;
+}
+export interface HisaabPayment { elderId: string; serviceId: string; month: string; amount: number; paidBy: string; paidAt: string }
+
+// ---------- Care plus: lab tests at home, fasting days, health checks ----------
+export interface LabTest {
+  elderId: string;
+  testId: string;
+  name: string; // "HbA1c"
+  everyDays: number;
+  lastDone?: string;
+  fasting: boolean;
+  errandId?: string;
+  nextBooked?: string; // local ISO of the home collection
+}
+export interface FastDay { elderId: string; date: string; occasion?: string; source: "voice" | "family"; toldFamily: boolean; createdAt: string }
+/** A structured symptom check by Sehat Didi (no diagnosis): what she said and the red flags found. */
+export interface HealthCheck {
+  elderId: string;
+  checkId: string;
+  callId?: string;
+  symptom: string;
+  onset?: string;
+  fast?: { face?: "normal" | "droop" | "unsure"; arms?: "normal" | "weak" | "unsure"; speech?: "normal" | "slurred" | "unsure" };
+  redFlags: string[];
+  outcome: "emergency" | "doctor_soon" | "watch" | "fine";
+  createdAt: string;
+}
+
 export interface Digest {
   familyId: string;
   elderId: string;
@@ -652,7 +762,8 @@ export type LiveEventType =
   | "summary.ready" | "digest.ready" | "briefing.calling" | "demo.reset"
   | "nudge.created" | "family_call.logged" | "schedule.updated" | "message.queued" | "appointment.updated" | "need.updated" | "vital.logged"
   | "story.saved" | "game.logged" | "errand.updated"
-  | "automation.ran" | "advisory.set" | "bill.updated" | "plan.updated" | "brief.ready";
+  | "automation.ran" | "advisory.set" | "bill.updated" | "plan.updated" | "brief.ready"
+  | "bridge.updated" | "agent.switched" | "checkin.logged" | "household.updated" | "lab.updated";
 
 export interface LiveEvent {
   id: number;

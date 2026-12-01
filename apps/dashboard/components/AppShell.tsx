@@ -1,7 +1,7 @@
 "use client";
 import {
   Bell, BookOpen, CalendarHeart, ChevronDown, Command, HeartPulse, LayoutGrid, Lock, Menu, MessageSquareText, Moon, PhoneCall,
-  PhoneOutgoing, Play, Plug, Radio, ScrollText, Search, ShieldAlert, ShieldCheck, Sparkles, Sun, UserPlus, Users, Workflow, X, type LucideIcon,
+  PhoneOutgoing, Play, Plug, Radio, ScrollText, Search, ShieldAlert, ShieldCheck, Sparkles, Sun, UserPlus, Users, Workflow, X, House, PhoneForwarded, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -21,9 +21,11 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     { href: "/app/calls", label: "Calls", icon: PhoneCall, hint: "every call, style, schedule" },
   ] },
   { group: "The family", items: [
+    { href: "/app/line", label: "Family line", icon: PhoneForwarded, hint: "talk to her now, family calls" },
     { href: "/app/family", label: "Family", icon: Users, hint: "needs, rota, messages" },
     { href: "/app/errands", label: "Errands", icon: PhoneOutgoing, hint: "KaiseHo phones her shops" },
-    { href: "/app/automations", label: "Automations", icon: Workflow, hint: "heat watch, bills, calendar" },
+    { href: "/app/home", label: "Household", icon: House, hint: "hisaab, lab tests, fasting" },
+    { href: "/app/automations", label: "Automations", icon: Workflow, hint: "16 things that just happen" },
     { href: "/app/stories", label: "Story book", icon: BookOpen, hint: "her life, in her words" },
     { href: "/app/life", label: "Life admin", icon: CalendarHeart, hint: "reminders, occasions, pension" },
     { href: "/app/alerts", label: "Alerts & safety", icon: ShieldCheck, hint: "scams, emergencies" },

@@ -14,7 +14,7 @@ import { createAlert } from "./alerts";
  */
 export const KIND_LABEL: Record<string, string> = {
   chest_pain: "chest pain", breathing: "trouble breathing", fall: "a fall", confusion: "sudden confusion",
-  bleeding: "heavy bleeding", fainting: "fainting", mental_health: "said they don't want to live", other: "an emergency",
+  bleeding: "heavy bleeding", fainting: "fainting", mental_health: "said they don't want to live", stroke_signs: "possible stroke signs", other: "an emergency",
 };
 
 export async function briefingCall(elder: Elder, alert: Alert, recipient: { name: string; relation: string; phone?: string }, extra: Record<string, string> = {}): Promise<"calling" | "simulated" | "failed"> {
@@ -68,10 +68,19 @@ export async function raiseEmergency(elder: Elder, kind: string, details: string
 
   const primary = members.find((m) => m.role === "primary");
   const neighbour = members.find((m) => m.role === "neighbour");
-  const calls: Promise<unknown>[] = [];
-  if (primary) calls.push(briefingCall(elder, alert, primary, { recommended_actions: "Call her right now; if she doesn't answer, ask the neighbour to go over." }));
-  if (neighbour && !mental) calls.push(briefingCall(elder, alert, neighbour, { recommended_actions: `Please check on ${elder.preferredName} at home now.` }));
-  void Promise.all(calls);
+  // Ring everyone at once (Twilio): a 15-second briefing, press 1 = "I'm going", press 2 = talk to her now.
+  // Falls back to the ElevenLabs briefing agent only when Twilio voice isn't set up but ElevenLabs is.
+  const { emergencyRingAll, postBridgeCard } = await import("./familyLine");
+  const { twilioReady } = await import("../../engine/twilio");
+  if (twilioReady() || !elevenLabsReady(env.ELEVENLABS_BRIEFING_AGENT_ID)) {
+    const spoken = `${elder.preferredName} ${mental ? "said she doesn't want to live and needs to hear from you" : `reported ${label}`}: ${details.slice(0, 120)}.`;
+    void emergencyRingAll(elder, alert, spoken).then((b) => postBridgeCard(b)).catch((err) => console.error("[ring-all]", err));
+  } else {
+    const calls: Promise<unknown>[] = [];
+    if (primary) calls.push(briefingCall(elder, alert, primary, { recommended_actions: "Call her right now; if she doesn't answer, ask the neighbour to go over." }));
+    if (neighbour && !mental) calls.push(briefingCall(elder, alert, neighbour, { recommended_actions: `Please check on ${elder.preferredName} at home now.` }));
+    void Promise.all(calls);
+  }
 
   // Repeat the Telegram alert every 2 min until acknowledged (max 3).
   for (let i = 1; i <= 3; i++) {

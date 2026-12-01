@@ -5,6 +5,7 @@ import { emit } from "../../engine/events";
 import { newId, nowIso } from "../../engine/ids";
 import { editTelegram, escapeHtml, sendTelegramMsg, type InlineButton } from "../../engine/notify/telegram";
 import { getRepo } from "../../repo";
+import { card } from "./tgui";
 
 /**
  * Alert routing (plan.md Section 12.4).
@@ -17,16 +18,18 @@ const TYPE_ICON: Partial<Record<AlertType, string>> = {
   scam: "🛡️", no_answer: "📵", missed_meds: "💊", low_mood: "💛", refill: "💊", pause: "🗓️", message: "💌", health_change: "🩺",
   appointment: "📅", pension: "🏦", occasion: "🎉", vital: "🩸", need: "🛒", story: "📖", mind: "🧩", errand: "🤖",
   advisory: "🌡️", bill: "🧾", plan: "🗓️", automation: "⚙️",
+  bridge: "🤝", checkin: "📲", household: "🧹", fasting: "🪔", lab: "🧪", voice: "🗣️",
 };
 
 function recipients(members: Member[], severity: Severity, type: AlertType, to?: string[]): Member[] {
-  if (severity === "emergency") return members;
+  if (severity === "emergency") return members.filter((m) => m.role !== "grandchild");
   // A message from the elder is delivered to whoever she addressed, whatever its severity.
   if (type === "message") return members.filter((m) => m.role !== "neighbour" && (!to || to.includes(m.name)));
   // Practical news (bookings, pension, occasions) goes to the primary contact, whatever its severity.
   if (type === "appointment" || type === "pension" || type === "occasion" || type === "bill") return members.filter((m) => m.role === "primary");
   // Automations and today's weather advice: every child (they decide who acts).
-  if (type === "advisory" || type === "automation" || type === "plan") return members.filter((m) => m.role === "primary" || m.role === "secondary");
+  if (type === "advisory" || type === "automation" || type === "plan" || type === "voice" || type === "fasting" || type === "bridge") return members.filter((m) => m.role === "primary" || m.role === "secondary");
+  if (type === "household" || type === "lab" || type === "checkin") return members.filter((m) => m.role === "primary");
   // Household needs: every child, so whoever is free can claim it.
   if (type === "need" || type === "story" || type === "errand") return members.filter((m) => m.role === "primary" || m.role === "secondary");
   if (type === "mind") return members.filter((m) => m.role === "primary");
@@ -49,11 +52,15 @@ const hm = (tz: string, d = new Date()) => new Intl.DateTimeFormat("en-IN", { ti
 /** Clean alert card: icon + title, who and when, the body, then the one thing to do. */
 export function formatTelegram(a: Alert, elder: Elder, extraLines: string[]): string {
   const loud = a.severity === "urgent" || a.severity === "emergency";
-  const icon = loud ? SEVERITY_ICON[a.severity] : TYPE_ICON[a.type] ?? SEVERITY_ICON[a.severity];
-  const lines = [`${icon} <b>${loud ? `${a.severity.toUpperCase()} · ` : ""}${escapeHtml(a.title)}</b>`, `<i>${escapeHtml(elder.preferredName)} · ${hm(elder.tz, new Date(a.createdAt))}</i>`, "", escapeHtml(a.body)];
-  if (extraLines.length) lines.push("", ...extraLines.map(escapeHtml));
-  if (loud) lines.push("", `<i>Helplines: Elderline ${HELPLINES.elderline}${a.type === "scam" ? ` · Cyber fraud ${HELPLINES.cyberFraud}` : ""} · Emergency ${HELPLINES.emergency}</i>`);
-  return lines.join("\n");
+  const icon = TYPE_ICON[a.type] ?? SEVERITY_ICON[a.severity];
+  const helplines = `Emergency ${HELPLINES.emergency} · Ambulance 108 · Elderline ${HELPLINES.elderline}${a.type === "scam" ? ` · Cyber fraud ${HELPLINES.cyberFraud}` : ""}`;
+  return card({
+    banner: loud ? `${SEVERITY_ICON[a.severity]} ${a.severity === "emergency" ? "EMERGENCY" : "URGENT"}` : undefined,
+    icon, title: a.title,
+    sub: `${elder.preferredName} · ${hm(elder.tz, new Date(a.createdAt))}`,
+    body: escapeHtml(a.body),
+    note: [...extraLines, loud ? helplines : ""].filter(Boolean).join("\n") || undefined,
+  });
 }
 
 /** The buttons under an alert, by what the family can actually do about it. */

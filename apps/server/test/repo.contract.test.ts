@@ -52,14 +52,15 @@ describe.each(engines)("%s", (_name, make) => {
 
   it("seed round-trips: family, members, elder, meds, 14 days of history", async () => {
     expect((await repo.getFamily(DEMO.familyId))?.name).toMatch(/Lakshmi/);
-    expect((await repo.listMembers(DEMO.familyId)).map((m) => m.name).sort()).toEqual(["Kamala aunty", "Priya", "Ravi"]);
+    expect((await repo.listMembers(DEMO.familyId)).map((m) => m.name).sort()).toEqual(["Aarav", "Kamala aunty", "Priya", "Ravi"]);
     expect((await repo.listEldersByFamily(DEMO.familyId))[0].elderId).toBe(DEMO.elderId);
     expect(await repo.listMedications(DEMO.elderId)).toHaveLength(1);
     expect((await repo.listCheckIns(DEMO.elderId)).length).toBe(14);
     const logs = await repo.listMedLogs(DEMO.elderId);
     expect(logs.length).toBe(28);
     expect(logs[0].sk).toMatch(/^\d{4}-\d{2}-\d{2}#med_metformin#/); // entity sk survives storage
-    expect((await repo.listCalls(DEMO.elderId)).length).toBe(14);
+    expect((await repo.listCalls(DEMO.elderId)).filter((c) => c.reason !== "inbound").length).toBe(14);
+    expect((await repo.listCalls(DEMO.elderId)).filter((c) => c.reason === "inbound").length).toBe(2); // her missed-call check-in + Ravi calling in
   });
 
   it("date-range medlog queries and family-call ranges work", async () => {
@@ -115,7 +116,7 @@ describe.each(engines)("%s", (_name, make) => {
 
   it("errands round-trip: her shops, errands, and the conversation lookup for post-call", async () => {
     const shops = await repo.listVendors(DEMO.familyId);
-    expect(shops.map((v) => v.vendorId).sort()).toEqual(["vnd_chemist", "vnd_electric", "vnd_gas", "vnd_kirana"]);
+    expect(shops.map((v) => v.vendorId).sort()).toEqual(["vnd_chemist", "vnd_electric", "vnd_gas", "vnd_kirana", "vnd_lab"]);
     expect((await repo.getVendor(DEMO.familyId, "vnd_gas"))?.customerRef).toBe("IND-2231-4411");
     const seeded = await repo.listErrands(DEMO.elderId);
     expect(seeded.map((e) => e.errandId).sort()).toEqual(["err_seed_gas", "err_seed_meds"]);
@@ -128,7 +129,7 @@ describe.each(engines)("%s", (_name, make) => {
   });
 
   it("automations round-trip: switches, today's advice, bills, family plans, briefs", async () => {
-    expect((await repo.listAutomations(DEMO.familyId)).length).toBe(8);
+    expect((await repo.listAutomations(DEMO.familyId)).length).toBe(16);
     expect((await repo.getAutomation(DEMO.familyId, "neighbour_sms"))?.consentBy).toBe("Ravi");
     const today = new Date().toISOString().slice(0, 10);
     await repo.putAdvisory({ elderId: DEMO.elderId, date: today, kind: "heat", severity: "warning", sayToHer: "Stay in from 12 to 4.", forFamily: "41C", facts: { tempMax: 41 }, source: "test", createdBy: "test", createdAt: new Date().toISOString() });

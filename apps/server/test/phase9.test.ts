@@ -66,7 +66,7 @@ describe("her story book", () => {
   it("lands in the call context", async () => {
     const ctx = await buildContext(await elder(), "daily", "call_x");
     expect(ctx.story_prompt).toMatch(/ask_first_film/);
-    expect(ctx.voice_style).toMatch(/^WARM/);
+    expect(ctx.voice_style).toMatch(/^PRECISE/); // the default: short, task-first calls
   });
 });
 
@@ -102,7 +102,7 @@ describe("call style", () => {
   it("she can ask for short calls by voice; family can set it from Claude", async () => {
     await agent("update_call_preferences", { action: "style_clear" });
     expect((await elder()).voiceStyle).toBe("clear");
-    expect((await buildContext(await elder(), "daily", "c")).voice_style).toMatch(/^CLEAR/);
+    expect((await buildContext(await elder(), "daily", "c")).voice_style).toMatch(/^PRECISE/);
     await family("set_call_style", { style: "warm" });
     expect((await elder()).voiceStyle).toBe("warm");
   });
@@ -127,7 +127,9 @@ describe("Telegram 2.0", () => {
     const e = await elder();
     const a = await createAlert({ elder: e, severity: "urgent", type: "scam", title: "Scam call blocked", body: "A fake CBI officer asked for her OTP." });
     const html = formatTelegram(a, e, ["👉 Please call her today"]);
-    expect(html).toMatch(/^🚨 <b>URGENT · Scam call blocked<\/b>/);
+    // New card layout: loud banner, icon + bold title, grey subtitle, divider, body, footnote.
+    expect(html).toMatch(/^<b>🚨 URGENT<\/b>\n🛡️ <b>Scam call blocked<\/b>\n<i>Amma · /);
+    expect(html).toContain("───");
     expect(html).toMatch(/Cyber fraud 1930/);
     expect(alertButtons(a, e)![0].map((b) => b.callback_data)).toEqual([`ack:${a.alertId}`, `ca:${e.elderId}`]);
     const need = await createAlert({ elder: e, severity: "info", type: "need", title: "Needs gas", body: "x", data: { needIds: ["need_atta"] } });

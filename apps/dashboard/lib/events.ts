@@ -53,6 +53,14 @@ export function toFeed(ev: LiveEvent): FeedItem | null {
       return { ...base, kind: "system", text: `Schedule updated by ${p.by}`, detail: [p.status, p.pausedUntil && `until ${p.pausedUntil}`, p.callTimeLocal && `at ${p.callTimeLocal}`].filter(Boolean).join(" · ") };
     case "appointment.updated":
       return { ...base, kind: p.appointment?.status === "confirmed" ? "ack" : p.appointment?.status === "no_slot" || p.appointment?.status === "failed" ? "alert" : "system", text: p.label ?? "Appointment updated", detail: p.appointment?.mode === "simulated" ? "simulated clinic call" : undefined };
+    case "bridge.updated":
+      return { ...base, kind: p.bridge?.kind === "emergency" ? "alert" : p.bridge?.status === "live" ? "ack" : "call", text: p.label ?? "Family line updated", detail: p.bridge?.mode === "simulated" ? "simulated" : undefined };
+    case "agent.switched":
+      return { ...base, kind: "call", text: p.label ?? "Agent handover" };
+    case "checkin.logged":
+      return { ...base, kind: "ack", text: p.label ?? "She checked in" };
+    case "household.updated": case "lab.updated":
+      return { ...base, kind: "system", text: p.label ?? "Household updated" };
     case "automation.ran":
       return { ...base, kind: p.ok === false ? "alert" : "system", text: p.label ?? "Automation ran", detail: p.test ? "test run" : undefined };
     case "advisory.set":

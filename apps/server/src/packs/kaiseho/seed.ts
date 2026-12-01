@@ -22,13 +22,16 @@ export async function seedDemo(opts: { resetEvents?: boolean; inLaws?: boolean }
 
   const createdAt = nowIso();
   await repo.putFamily({ familyId: DEMO.familyId, name: "Lakshmi Amma's family", createdAt, settings: { digestDay: "sun", digestTime: "20:00" } });
-  await repo.putMember({ familyId: DEMO.familyId, memberId: "mem_ravi", name: "Ravi", relation: "son", role: "primary", alertLevels: ["info", "watch", "urgent", "emergency"], language: "en", phone: "+910000000001" });
-  await repo.putMember({ familyId: DEMO.familyId, memberId: "mem_priya", name: "Priya", relation: "daughter", role: "secondary", alertLevels: ["urgent", "emergency"], language: "en", phone: "+910000000002" });
+  await repo.putMember({ familyId: DEMO.familyId, memberId: "mem_ravi", name: "Ravi", relation: "son", role: "primary", alertLevels: ["info", "watch", "urgent", "emergency"], language: "en", phone: process.env.DEMO_RAVI_PHONE || "+910000000001" });
+  await repo.putMember({ familyId: DEMO.familyId, memberId: "mem_priya", name: "Priya", relation: "daughter", role: "secondary", alertLevels: ["urgent", "emergency"], language: "en", phone: process.env.DEMO_PRIYA_PHONE || "+910000000002" });
   await repo.putMember({ familyId: DEMO.familyId, memberId: "mem_kamala", name: "Kamala aunty", relation: "neighbour", role: "neighbour", alertLevels: ["emergency"], language: "kn", phone: process.env.DEMO_NEIGHBOUR_PHONE || "+910000000003" });
+  // Grandson: only joins story calls (Dadi ki Kahani), never gets alerts.
+  await repo.putMember({ familyId: DEMO.familyId, memberId: "mem_aarav", name: "Aarav", relation: "grandchild", role: "grandchild", alertLevels: [], language: "en", phone: process.env.DEMO_GRANDCHILD_PHONE || "+910000000004" });
 
   const elder: Elder = {
     elderId: DEMO.elderId, familyId: DEMO.familyId, name: "Lakshmi", preferredName: "Amma", gender: "female", age: 68,
-    languages: ["kn", "hi"], primaryLanguage: process.env.DEMO_ELDER_LANGUAGE === "hi" ? "hi" : process.env.DEMO_ELDER_LANGUAGE === "en" ? "en" : "kn", phone: process.env.DEMO_ELDER_PHONE || "+910000000000",
+    // English by default; KaiseHo's agents switch to Hindi, Kannada, Tamil… the moment she does.
+    languages: ["en", "hi", "kn"], primaryLanguage: (["hi", "kn", "ta", "te", "mr", "bn", "gu", "ml", "pa"].includes(process.env.DEMO_ELDER_LANGUAGE ?? "") ? process.env.DEMO_ELDER_LANGUAGE : "en") as Elder["primaryLanguage"], phone: process.env.DEMO_ELDER_PHONE || "+910000000000",
     city: "Mysuru", lat: 12.2958, lon: 76.6394, address: "4th Cross, Saraswathipuram, Mysuru", tz: "Asia/Kolkata",
     callTimeLocal: "09:00", callDays: [0, 1, 2, 3, 4, 5, 6], conditions: ["hypertension", "type 2 diabetes", "knee arthritis"],
     status: "active", privacy: { shareMedicines: true, shareWellbeing: true, shareMemories: true }, createdAt,
@@ -38,7 +41,7 @@ export async function seedDemo(opts: { resetEvents?: boolean; inLaws?: boolean }
     // Emergency card + home readings + LPG tracking.
     allergies: ["Sulfa drugs"], bloodGroup: "B+", vitalsTracked: ["sugar", "bp"],
     gas: { lastRefill: addDays(localDate("Asia/Kolkata"), -40), intervalDays: 45 },
-    voiceStyle: "warm",
+    voiceStyle: "clear",
   };
   await repo.putElder(elder);
 
@@ -108,6 +111,7 @@ export async function seedDemo(opts: { resetEvents?: boolean; inLaws?: boolean }
   await shop("vnd_chemist", "Shree Medicals", "chemist", "+910000000012", { hours: { open: "08:30", close: "22:00", closedDays: [] }, standing: { autoApprove: true, maxPerMonth: 2 } });
   await shop("vnd_kirana", "Annapoorna Stores", "grocery", "+910000000013", { hours: { open: "07:30", close: "21:00", closedDays: [] } });
   await shop("vnd_electric", "Raju Electricals", "repair", "+910000000014", { hours: { open: "10:00", close: "19:00", closedDays: [0] } });
+  await shop("vnd_lab", "Mysuru Diagnostics (home collection)", "lab", "+910000000015", { hours: { open: "07:00", close: "19:00", closedDays: [] }, notes: "Home sample collection 7–9 AM" });
   const pastErrand = (errandId: string, daysAgo: number, vendorId: string, vendorName: string, kind: Errand["kind"], items: Errand["items"], price: number, eta: string, by: string, reference?: string): Errand => ({
     elderId: elder.elderId, familyId: DEMO.familyId, errandId, vendorId, vendorName, kind, intent: "order", items, payment: "cash_on_delivery", requestedBy: "family:mem_ravi", approvedBy: by,
     status: "delivered", attempts: [{ at: `${addDays(today, -daysAgo)}T05:10:00Z`, result: "booked" }], disclosed: ["Name: Lakshmi Amma", "Address: 4th Cross, Saraswathipuram, Mysuru", `Order: ${items.map((i) => i.name).join(", ")}`, "Payment: cash on delivery"],
@@ -187,6 +191,31 @@ export async function seedDemo(opts: { resetEvents?: boolean; inLaws?: boolean }
   const { buildFamilyBrief } = await import("./familyBrief");
   const brief = await buildFamilyBrief(elder, { useLlm: false });
   await repo.putBrief({ ...brief, decisions: brief.decisions.map((d, i) => (i === 0 ? { ...d, owner: "Priya" } : d)), sentVia: ["dashboard", "telegram:Ravi", "telegram:Priya"] });
+
+  // Ghar ka hisaab: maid (Mon–Sat), milk and newspaper, with this month's absences so far.
+  const svc = (serviceId: string, kind: "maid" | "milk" | "newspaper", name: string, pay: import("@kaiseho/shared").HouseholdService["pay"], days: number[], askInCall: boolean) => repo.putService({
+    familyId: DEMO.familyId, elderId: elder.elderId, serviceId, kind, name, pay, days, payDay: 1, askInCall, active: true, createdAt: `${addDays(today, -70)}T06:00:00Z`,
+  });
+  await svc("svc_sunita", "maid", "Sunita (maid)", { type: "monthly", amount: 5000, paidLeaves: 2 }, [1, 2, 3, 4, 5, 6], true);
+  await svc("svc_milk", "milk", "Nandini milk", { type: "per_unit", rate: 56, unit: "litre", dailyQty: 1 }, [], false);
+  await svc("svc_paper", "newspaper", "Deccan Herald", { type: "per_unit", rate: 10, unit: "paper", dailyQty: 1 }, [], false);
+  for (const [ago, id, st, qty] of [[9, "svc_sunita", "absent"], [8, "svc_sunita", "absent"], [6, "svc_milk", "absent"], [4, "svc_milk", "extra", 1], [3, "svc_sunita", "absent"], [2, "svc_paper", "absent"]] as [number, string, "absent" | "extra", number?][]) {
+    await repo.putServiceLog({ elderId: elder.elderId, serviceId: id, date: addDays(today, -ago), status: st, qty, source: "voice", createdAt: `${addDays(today, -ago)}T03:35:00Z` });
+  }
+  // Lab tests: HbA1c overdue (due every 3 months), thyroid fine, lipids due soon (fasting).
+  await repo.putLabTest({ elderId: elder.elderId, testId: "lab_hba1c", name: "HbA1c", everyDays: 90, lastDone: addDays(today, -104), fasting: false });
+  await repo.putLabTest({ elderId: elder.elderId, testId: "lab_lipid", name: "Lipid profile", everyDays: 365, lastDone: addDays(today, -360), fasting: true });
+  await repo.putLabTest({ elderId: elder.elderId, testId: "lab_tsh", name: "Thyroid (TSH)", everyDays: 180, lastDone: addDays(today, -60), fasting: false });
+
+  // Calls to the KaiseHo number: her missed-call check-in this morning, Ravi asking for an update yesterday.
+  await repo.putCall({ elderId: elder.elderId, callId: "call_in_amma", reason: "inbound", status: "completed", attempt: 1, startedAt: `${today}T02:42:00Z`, endedAt: `${today}T02:42:06Z`, durationSec: 6, familyMessagesSent: 0, mode: "live", inbound: { kind: "elder", who: "Amma", seconds: 6 } });
+  await repo.putCall({ elderId: elder.elderId, callId: "call_in_ravi", reason: "inbound", status: "completed", attempt: 1, startedAt: `${addDays(today, -1)}T13:05:00Z`, durationSec: 74, familyMessagesSent: 0, mode: "live", inbound: { kind: "family", who: "Ravi", seconds: 74, note: "Ravi asked how Amma's knee was; KaiseHo gave the update and connected him to her." } });
+
+  // New automations on (scheduled calls still only run when ENABLE_DAILY_CALLS=true).
+  for (const id of ["checkin_call", "voice_watch", "lab_due", "refill_autopilot", "fasting_guard", "hisaab", "parivaar_call", "kahani_call"] as AutomationId[]) {
+    await autoOn(id, undefined, { checkin_call: "Amma checked in at 8:12 AM (missed call)", voice_watch: "Voice steady: 112 words/min, as usual", lab_due: "Card sent: HbA1c due", refill_autopilot: "All medicines have more than 5 days left", fasting_guard: "No fasts this week", hisaab: "Pay-day card: Sunita ₹5,000", parivaar_call: "Family call last Sunday: Amma, Ravi, Priya (24 min)", kahani_call: "Story call: Amma + Aarav (12 min)" }[id as string] ?? "Ready", 60 * 20,
+      { checkin_call: { by: "10:00" }, refill_autopilot: { daysLeft: 5 }, parivaar_call: { day: 0, time: "19:00" }, kahani_call: { day: 6, time: "20:00", record: false } }[id as string] ?? {});
+  }
 
   if (opts.inLaws) await seedInLaw(today, createdAt);
   emit("demo.reset", DEMO.familyId, { seeded: true, days: 14, inLaws: Boolean(opts.inLaws) }, elder.elderId);

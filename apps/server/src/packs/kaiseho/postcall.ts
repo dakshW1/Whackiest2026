@@ -91,6 +91,26 @@ async function onTranscript(p: PostCallPayload): Promise<void> {
     .map((t, idx) => ({ callId: call.callId, elderId: elder.elderId, idx, role: t.role === "agent" ? "agent" : "elder", text: redactPII(String(t.message)), purgeAt }));
   if (turns.length) await repo.putTurns(turns);
 
+  // Which agents spoke (Saathi → Sehat Didi / Chaukidar / Munshi ji handoffs), for Live Ops and the call card.
+  const team: Record<string, string> = Object.fromEntries([
+    [env.ELEVENLABS_AGENT_ID, "Saathi"], [process.env.ELEVENLABS_SEHAT_AGENT_ID, "Sehat Didi"],
+    [process.env.ELEVENLABS_CHAUKIDAR_AGENT_ID, "Chaukidar"], [process.env.ELEVENLABS_MUNSHI_AGENT_ID, "Munshi ji"],
+  ].filter(([k]) => k) as [string, string][]);
+  const spoke = [...new Set((p.data.transcript as { agent_metadata?: { agent_id?: string } }[]).map((t) => t.agent_metadata?.agent_id).filter((x): x is string => Boolean(x)).map((id) => team[id] ?? "specialist"))];
+  if (spoke.length > 1) { call.agents = spoke; emit("agent.switched", elder.familyId, { callId: call.callId, agents: spoke, label: `🔀 Agents on this call: ${spoke.join(" → ")}` }, elder.elderId); }
+
+  // Inbound from a child, a shop or an unknown number: no wellbeing analysis of someone else's words.
+  if (call.inbound && call.inbound.kind !== "elder") {
+    call.status = "completed"; call.endedAt = nowIso(); call.durationSec = p.data.metadata?.call_duration_secs;
+    call.inbound.seconds = call.durationSec;
+    const summary = p.data.analysis?.transcript_summary ? redactPII(String(p.data.analysis.transcript_summary)).slice(0, 300) : `${call.inbound.who} called the KaiseHo number.`;
+    call.inbound.note = summary; // not call.summary: this isn't her check-in and must never read like one
+    await repo.putCall(call);
+    emit("call.ended", elder.familyId, { callId: call.callId, status: "completed", inbound: call.inbound }, elder.elderId);
+    return;
+  }
+  if (call.inbound) call.inbound.seconds = p.data.metadata?.call_duration_secs;
+
   // 4. Structured fields from ElevenLabs analysis.
   const dc = Object.fromEntries(Object.entries(p.data.analysis?.data_collection_results ?? {}).map(([k, v]) => [k, v.value]));
   const evals = Object.fromEntries(Object.entries(p.data.analysis?.evaluation_criteria_results ?? {}).map(([k, v]) => [k, v.result === "success"]));
@@ -155,6 +175,7 @@ async function onTranscript(p: PostCallPayload): Promise<void> {
   call.summary = { family_en: insight.family_summary_en, family_native: insight.family_summary_native, highlights: insight.highlights, flags: insight.flags, mood: ciNow?.mood, source };
   await repo.putCall(call);
   emit("call.ended", elder.familyId, { callId: call.callId, status: "completed", durationSec: call.durationSec }, elder.elderId);
+  await (await import("./automations")).onCallVoice(elder, call).catch((err) => console.warn("[voice watch]", (err as Error).message));
   emit("summary.ready", elder.familyId, { callId: call.callId, summary: call.summary }, elder.elderId);
   // The daily Telegram card (summary + reply / call / list buttons), after alerts from the same call.
   setTimeout(() => void sendCallCard(elder, call).catch((err) => console.warn("[telegram] call card", (err as Error).message)), 1500);

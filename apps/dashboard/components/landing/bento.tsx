@@ -157,4 +157,7 @@ export const MORE_FEATURES = [
   ["🎙️", "Her choice of style", "Clear assistant or warm companion. Never a cloned voice."],
   ["🤖", "Errands by phone", "“The gas is low.” After your tap, KaiseHo phones her gas agency."],
   ["🌡️", "Heatwave watch", "41°C today? She's told to stay in from 12 to 4, in her own call."],
+  ["🤝", "One tap, you're talking", "KaiseHo rings you, then her, and joins you. Any phone, no app."],
+  ["🩺", "Stroke check by phone", "Sehat Didi asks: smile, both arms, repeat a sentence. Red flag: every phone rings."],
+  ["🧹", "Ghar ka hisaab", "“Sunita didn't come today.” Pay day comes with the exact amount."],
 ];

@@ -99,8 +99,67 @@ export const AUTOMATIONS: Record<AutomationId, AutomationDef> = {
     consentText: "Anyone with the sheet link can see her readings.", defaults: {},
     testLabel: "Get my sheet formula", n8n: "W8 Health sheet",
   },
+  checkin_call: {
+    id: "checkin_call", icon: "📲", title: "Morning check-in", group: "safety",
+    when: "By 10 AM, if she hasn't called KaiseHo and hasn't had her call yet",
+    then: "KaiseHo calls her. A call from her to the KaiseHo number, even a missed call, counts as 'main theek hoon', no smartphone needed.",
+    shares: ["nothing leaves KaiseHo"], needsConsent: false, defaults: { by: "10:00" },
+    testLabel: "Simulate her missed call", n8n: "(built in)",
+  },
+  voice_watch: {
+    id: "voice_watch", icon: "🗣️", title: "Voice watch", group: "health",
+    when: "After every call, her speaking pace and pauses are compared with her own usual",
+    then: "If she sounds much slower, you're told the same hour, and her next call starts with a 1-minute check by Sehat Didi (including the stroke check).",
+    shares: ["nothing leaves KaiseHo"], needsConsent: false, defaults: {},
+    testLabel: "Simulate a slow-speech call", n8n: "(built in)",
+  },
+  lab_due: {
+    id: "lab_due", icon: "🧪", title: "Lab tests at home", group: "health",
+    when: "HbA1c, thyroid or lipid tests fall due",
+    then: "A card with 'Book home collection'. KaiseHo phones her lab, then tells her in her call when to stop eating and who to let in.",
+    shares: ["her name and address with her saved lab", "the test names"], needsConsent: false, defaults: {},
+    testLabel: "Show what's due", n8n: "(built in)",
+  },
+  refill_autopilot: {
+    id: "refill_autopilot", icon: "💊", title: "Medicine autopilot", group: "health",
+    when: "A medicine has 5 days left",
+    then: "KaiseHo orders the refill from her chemist (straight away if you allowed routine refills, otherwise after your tap) and tells her when it arrives.",
+    shares: ["the medicine name with her saved chemist"], needsConsent: false, defaults: { daysLeft: 5 },
+    testLabel: "Run the refill check now", n8n: "(built in)",
+  },
+  parivaar_call: {
+    id: "parivaar_call", icon: "👨‍👩‍👧", title: "Sunday family call", group: "family",
+    when: "Sunday 7 PM",
+    then: "KaiseHo rings Amma, Ravi and Priya together, opens with a 20-second update from the week, then leaves you to talk.",
+    shares: ["stays inside the family"], needsConsent: false, defaults: { day: 0, time: "19:00" },
+    testLabel: "Start a family call now", n8n: "(built in)",
+  },
+  kahani_call: {
+    id: "kahani_call", icon: "📖", title: "Dadi ki Kahani", group: "family",
+    when: "Saturday 8 PM",
+    then: "Amma and her grandchild on one call: KaiseHo asks Dadi one story question, then stays quiet. With recording on, the story lands in her story book.",
+    shares: ["stays inside the family"], needsConsent: false, defaults: { day: 6, time: "20:00", record: false },
+    testLabel: "Start story time now", n8n: "(built in)",
+  },
+  hisaab: {
+    id: "hisaab", icon: "🧹", title: "Ghar ka hisaab", group: "home",
+    when: "She mentions the maid didn't come, or the milk or newspaper was missed",
+    then: "Attendance and milk counts kept for you; on pay day a card with the exact amount and ✅ Paid; 3 absences in a row and you're told.",
+    shares: ["nothing leaves KaiseHo"], needsConsent: false, defaults: {},
+    testLabel: "Show this month's hisaab", n8n: "(built in)",
+  },
+  fasting_guard: {
+    id: "fasting_guard", icon: "🪔", title: "Fasting guard", group: "health",
+    when: "She says she's fasting (Ekadashi, Navratri, Karva Chauth…)",
+    then: "You're told the day before. On the day, her call repeats her doctor's plan for her diabetes medicines. KaiseHo never changes a dose itself.",
+    shares: ["nothing leaves KaiseHo"], needsConsent: false, defaults: {},
+    testLabel: "Simulate 'tomorrow is Ekadashi'", n8n: "(built in)",
+  },
 };
-export const AUTOMATION_ORDER: AutomationId[] = ["heat_watch", "bp_watch", "doctor_brief", "calendar_sync", "bills_pension", "sunday_brief", "neighbour_sms", "health_sheet"];
+export const AUTOMATION_ORDER: AutomationId[] = [
+  "heat_watch", "checkin_call", "neighbour_sms", "voice_watch", "bp_watch", "doctor_brief", "lab_due", "refill_autopilot", "fasting_guard",
+  "calendar_sync", "bills_pension", "hisaab", "sunday_brief", "parivaar_call", "kahani_call", "health_sheet",
+];
 
 /** Which automations care about which event (also the n8n bridge routing). */
 const LISTENS: Record<string, AutomationId[]> = {
@@ -136,7 +195,7 @@ function cleanParams(id: AutomationId, params: Record<string, unknown>): Record<
     const v = params[k];
     if (typeof def === "number") {
       const n = Number(v);
-      const range: Record<string, [number, number]> = { heatC: [32, 48], waitMin: [1, 240], count: [2, 6], days: [2, 7], remindDaysBefore: [0, 7], day: [0, 6] };
+      const range: Record<string, [number, number]> = { heatC: [32, 48], waitMin: [1, 240], count: [2, 6], days: [2, 7], remindDaysBefore: [0, 7], day: [0, 6], daysLeft: [1, 14] };
       const [lo, hi] = range[k] ?? [0, 1000];
       if (!Number.isFinite(n) || n < lo || n > hi) throw new ToolRejected(`${k} must be between ${lo} and ${hi}`);
       out[k] = n;
@@ -488,6 +547,49 @@ export async function tickAutomations(now = new Date()): Promise<string[]> {
       await runFamilyBrief(elder); done.push("brief");
     }
 
+    // Scheduled outgoing calls (morning check-in, family and story calls, autopilot orders) only run when
+    // daily calls are enabled: a demo server never rings anyone on its own.
+    const callsOn = env.ENABLE_DAILY_CALLS;
+    const ck = autos.checkin_call;
+    if (callsOn && ck.enabled && hm >= String(ck.params.by ?? "10:00") && ck.marks[`ck:${elder.elderId}`] !== today && elder.status === "active") {
+      await mark(elder.familyId, "checkin_call", `ck:${elder.elderId}`, today);
+      const calls = await repo.listCalls(elder.elderId);
+      const todays = calls.filter((c) => c.startedAt && localDate(elder.tz, new Date(c.startedAt)) === today);
+      if (!todays.some((c) => c.status === "completed" || c.reason === "inbound" || c.status === "in_progress")) {
+        const { callElder } = await import("./calls");
+        await callElder(elder, "checkin");
+        await noteRun(elder.familyId, "checkin_call", `No word from ${elder.preferredName} by ${ck.params.by}: KaiseHo called her`, true, false, elder.elderId);
+        done.push("checkin-call");
+      } else await noteRun(elder.familyId, "checkin_call", `${elder.preferredName} already checked in today`, true, false, elder.elderId);
+    }
+    for (const id of ["parivaar_call", "kahani_call"] as const) {
+      const g = autos[id];
+      if (callsOn && g.enabled && dow === Number(g.params.day) && hm >= String(g.params.time) && g.marks[`grp:${elder.elderId}`] !== today) {
+        await mark(elder.familyId, id, `grp:${elder.elderId}`, today);
+        await runGroupCall(elder, id === "parivaar_call" ? "parivaar" : "kahani", "automation", Boolean(g.params.record)).catch((err) => noteRun(elder.familyId, id, (err as Error).message, false, false, elder.elderId));
+        done.push(id);
+      }
+    }
+    const rf = autos.refill_autopilot;
+    if (rf.enabled && hm >= "09:30" && rf.marks[`rf:${elder.elderId}`] !== today) {
+      await mark(elder.familyId, "refill_autopilot", `rf:${elder.elderId}`, today);
+      const r = await refillCheck(elder, Number(rf.params.daysLeft ?? 5), callsOn);
+      if (r.length) done.push(...r);
+    }
+    const lab = autos.lab_due;
+    if (lab.enabled && hm >= "10:00" && lab.marks[`lab:${elder.elderId}`] !== today) {
+      await mark(elder.familyId, "lab_due", `lab:${elder.elderId}`, today);
+      const r = await labDueCard(elder);
+      if (r) done.push(r);
+    }
+    const hs = autos.hisaab;
+    if (hs.enabled && hm >= "09:00" && hs.marks[`pay:${elder.elderId}`] !== today) {
+      await mark(elder.familyId, "hisaab", `pay:${elder.elderId}`, today);
+      const { payDayCards } = await import("./household");
+      const r = await payDayCards(elder, today);
+      if (r.length) { await noteRun(elder.familyId, "hisaab", `Pay-day card: ${r.join(", ")}`, true, false, elder.elderId); done.push(...r); }
+    }
+
     const bills = autos.bills_pension;
     if (bills.enabled && hm >= "09:00") {
       const { sweepBills } = await import("./bills");
@@ -505,6 +607,70 @@ export async function runFamilyBrief(elder: Elder, test = false) {
   await automationEvent(elder, "brief.ready", { headline: brief.headline, decisions: brief.decisions.map((d) => d.text) });
   await noteRun(elder.familyId, "sunday_brief", `Brief sent${sent.length ? ` to ${sent.map((s) => s.replace("telegram:", "")).join(", ")}` : ""}: ${brief.decisions.length} things to decide`, true, test, elder.elderId);
   return brief;
+}
+
+export async function runGroupCall(elder: Elder, kind: "parivaar" | "kahani", by: string, record = false) {
+  const { startGroupCall, postBridgeCard } = await import("./familyLine");
+  let intro: string | undefined;
+  if (kind === "parivaar") {
+    const { latestBrief } = await import("./familyBrief");
+    const b = await latestBrief(elder);
+    intro = b ? `This week: ${b.headline}` : undefined;
+  }
+  const bridge = await startGroupCall(elder, kind, by, { record, intro });
+  await postBridgeCard(bridge);
+  await noteRun(elder.familyId, kind === "parivaar" ? "parivaar_call" : "kahani_call", `${kind === "parivaar" ? "Family call" : "Story call"} started: ${bridge.legs.map((l) => l.who).join(", ")}${bridge.mode === "simulated" ? " (simulated)" : ""}`, true, by === "test", elder.elderId);
+  return bridge;
+}
+
+/** Medicine autopilot: anything with ≤ N days left and no open order gets a chemist errand. */
+export async function refillCheck(elder: Elder, daysLeft = 5, dial = true, test = false): Promise<string[]> {
+  const { refills } = await import("./health");
+  const errands = await import("./errands");
+  const low = (await refills(elder)).filter((r) => r.daysLeft <= daysLeft);
+  const chemist = (await errands.vendorsFor(elder)).find((v) => v.kind === "chemist" && !v.optedOut);
+  if (!low.length) { await noteRun(elder.familyId, "refill_autopilot", "All medicines have more than 5 days left", true, test, elder.elderId); return []; }
+  if (!chemist) { await noteRun(elder.familyId, "refill_autopilot", "Low on medicine but no chemist saved", false, test, elder.elderId); return []; }
+  const open = (await getRepo().listErrands(elder.elderId)).filter((e) => e.kind === "chemist" && errands.isActive(e));
+  const todo = low.filter((r) => !open.some((e) => e.items.some((i) => i.name.toLowerCase().includes(r.name.split(" ")[0].toLowerCase()))));
+  if (!todo.length) { await noteRun(elder.familyId, "refill_autopilot", "Refill already ordered", true, test, elder.elderId); return []; }
+  const { errand } = await errands.createErrand(elder, { vendorId: chemist.vendorId, intent: "order", items: todo.map((r) => ({ name: r.name, qty: "1 month's supply" })), requestedBy: "automation:refill_autopilot", byName: "Medicine autopilot", noDial: !dial });
+  await noteRun(elder.familyId, "refill_autopilot", `${todo.map((r) => `${r.name} (${r.daysLeft} days left)`).join(", ")}: order ${errand.status === "awaiting_approval" ? "waiting for your OK" : "placed with " + chemist.name}`, true, test, elder.elderId);
+  return todo.map((r) => r.name);
+}
+
+export async function labDueCard(elder: Elder, test = false): Promise<string | undefined> {
+  const { labStatus } = await import("./careplus");
+  const due = (await labStatus(elder)).filter((t) => t.due && !t.booked);
+  if (!due.length) { await noteRun(elder.familyId, "lab_due", "No tests due", true, test, elder.elderId); return undefined; }
+  await createAlert({
+    elder, severity: "info", type: "lab",
+    title: `${test ? "(Test) " : ""}Due: ${due.map((t) => t.name).join(", ")}`,
+    body: `${due.map((t) => `${t.name}: ${t.lastDone ? `last done ${t.lastDone}` : "never recorded"}${t.overdueDays ? `, ${t.overdueDays} days overdue` : ""}${t.fasting ? " · fasting sample" : ""}`).join("\n")}\nOne tap and KaiseHo phones her lab for a home collection; she's told when to stop eating and who to let in.`,
+    data: { tests: due.map((t) => t.testId), test },
+    buttons: [[{ text: "🧪 Book home collection", callback_data: `lb:${elder.elderId}` }, { text: "✓ Already done", callback_data: `ld:${elder.elderId}` }]],
+  });
+  await noteRun(elder.familyId, "lab_due", `Card sent: ${due.map((t) => t.name).join(", ")} due`, true, test, elder.elderId);
+  return due.map((t) => t.name).join(", ");
+}
+
+/** Post-call: voice watch (called from postcall with the finished call). */
+export async function onCallVoice(elder: Elder, call: import("@kaiseho/shared").Call, test = false): Promise<boolean> {
+  const a = await getAutomation(elder.familyId, "voice_watch");
+  if (!a.enabled && !test) return false;
+  const { voiceCheck } = await import("./careplus");
+  const r = test ? { flagged: true, text: "spoke 38% slower than usual (71 vs 115 words/min) and took longer to reply (3.4s vs 1.6s)" } : await voiceCheck(elder, call);
+  if (!r.flagged) return false;
+  await mark(elder.familyId, "voice_watch", `voice:${elder.elderId}`, localDate(elder.tz));
+  await createAlert({
+    elder, severity: "watch", type: "voice",
+    title: `${test ? "(Test) " : ""}${elder.preferredName} sounded different today`,
+    body: `In today's call she ${r.text}. It can be tiredness or a cold, but a sudden change is worth a check. Her next call starts with a 1-minute Sehat Didi check (including the stroke signs).`,
+    data: { callId: call.callId, test },
+    buttons: [[{ text: `☎️ I'll call ${elder.preferredName} now`, callback_data: `called:${elder.elderId}` }, { text: `🤝 Connect me`, callback_data: `lc:${elder.elderId}` }]],
+  });
+  await noteRun(elder.familyId, "voice_watch", `Flagged: ${r.text}`, true, test, elder.elderId);
+  return true;
 }
 
 export function startAutomationTicker(): void {
@@ -548,6 +714,41 @@ export async function runTest(elder: Elder, id: AutomationId, by: string): Promi
     case "neighbour_sms": {
       const r = await neighbourCheck(elder.elderId, undefined, true);
       return { ok: true, result: r.status === "sent" ? `Test SMS sent to ${r.to}.` : r.status === "simulated" ? `Simulated: ${r.to}'s number isn't set up for SMS (add DEMO_NEIGHBOUR_PHONE or a real number).` : `SMS ${r.status}.`, data: r };
+    }
+    case "checkin_call": {
+      const { initiationData } = await import("./inbound");
+      const r = await initiationData({ caller_id: elder.phone, call_sid: `SIM_${Date.now()}`, conversation_id: `test_${Date.now()}` });
+      await noteRun(elder.familyId, id, `${n} gave a missed call: counted as today's check-in`, true, true, elder.elderId);
+      return { ok: true, result: `Simulated: ${n} rang the KaiseHo number. That counts as "main theek hoon" for today, so the 10 AM call is skipped. (The agent would have greeted her with call_reason=${(r.dynamic_variables as Record<string, string>).call_reason}.)` };
+    }
+    case "voice_watch": {
+      const last = (await getRepo().listCalls(elder.elderId)).find((c) => c.status === "completed");
+      await onCallVoice(elder, last ?? ({ callId: "test" } as import("@kaiseho/shared").Call), true);
+      return { ok: true, result: `The family card is on Telegram, and ${n}'s next call will start with a short Sehat Didi check.` };
+    }
+    case "lab_due": {
+      const r = await labDueCard(elder, true);
+      return { ok: true, result: r ? `Due: ${r}. Tap "Book home collection" on Telegram and KaiseHo phones her lab.` : "Nothing due right now." };
+    }
+    case "refill_autopilot": {
+      const r = await refillCheck(elder, 30, false, true);
+      return { ok: true, result: r.length ? `Order created for ${r.join(", ")} (see Errands; it waits for your OK unless routine refills are allowed).` : "Nothing needs a refill (or it's already ordered)." };
+    }
+    case "parivaar_call": case "kahani_call": {
+      const b = await runGroupCall(elder, id === "parivaar_call" ? "parivaar" : "kahani", "test", false);
+      return { ok: true, result: `${b.mode === "simulated" ? "Simulated" : "Ringing"}: ${b.legs.map((l) => l.who).join(", ")}. Watch it on the Family line page and Telegram.` };
+    }
+    case "hisaab": {
+      const { monthlyHisaab } = await import("./household");
+      const h = await monthlyHisaab(elder);
+      await noteRun(elder.familyId, id, `This month so far: ₹${h.total.toLocaleString("en-IN")}`, true, true, elder.elderId);
+      return { ok: true, result: h.lines.map((l) => `${l.service.name}: ₹${l.amount.toLocaleString("en-IN")} (${l.detail})`).join(" · ") || "No household help added yet.", data: h };
+    }
+    case "fasting_guard": {
+      const { logFast } = await import("./careplus");
+      const r = await logFast(elder, { occasion: "Ekadashi", source: "family" });
+      await noteRun(elder.familyId, id, `Fast noted for ${r.date}${r.meds.length ? `; she takes ${r.meds.join(", ")}` : ""}`, true, true, elder.elderId);
+      return { ok: true, result: r.planText ? `Her call on ${r.date} will repeat her doctor's plan: “${r.planText}”.` : r.meds.length ? "No fasting plan from her doctor yet: the family card asks you to add one." : "Noted; she takes no diabetes medicines." };
     }
     case "health_sheet": {
       const urls = feedUrls(await ensureFeedToken(elder.familyId));

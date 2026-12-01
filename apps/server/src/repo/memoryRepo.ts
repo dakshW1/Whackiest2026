@@ -1,5 +1,5 @@
 import type {
-  Alert, Audit, Call, CheckIn, Appointment, Consent, Digest, Elder, Family, FamilyCall, Medication, MedLog, Member, Memory, Message, Need, Nudge, Occasion, Reminder, Turn, Vital, Story, StoryAsk, GameResult, Vendor, Errand, Automation, DayAdvisory, Bill, FamilyPlan, FamilyBrief,
+  Alert, Audit, Call, CheckIn, Appointment, Consent, Digest, Elder, Family, FamilyCall, Medication, MedLog, Member, Memory, Message, Need, Nudge, Occasion, Reminder, Turn, Vital, Story, StoryAsk, GameResult, Vendor, Errand, Automation, DayAdvisory, Bill, FamilyPlan, FamilyBrief, Bridge, HouseholdService, ServiceLog, HisaabPayment, LabTest, FastDay, HealthCheck,
 } from "@kaiseho/shared";
 import type { Repo } from "./index";
 
@@ -36,6 +36,13 @@ export class MemoryRepo implements Repo {
   private bills = new Map<string, Bill>();
   private plans = new Map<string, FamilyPlan>();
   private briefs = new Map<string, FamilyBrief>();
+  private bridges = new Map<string, Bridge>();
+  private services = new Map<string, HouseholdService>();
+  private serviceLogs = new Map<string, ServiceLog>(); // elderId#serviceId#date
+  private hisaab = new Map<string, HisaabPayment>(); // elderId#serviceId#month
+  private labTests = new Map<string, LabTest>();
+  private fastDays = new Map<string, FastDay>(); // elderId#date
+  private healthChecks = new Map<string, HealthCheck>();
 
   async putFamily(f: Family) { this.families.set(f.familyId, f); }
   async getFamily(id: string) { return this.families.get(id); }
@@ -118,6 +125,21 @@ export class MemoryRepo implements Repo {
   async deletePlan(familyId: string, planId: string) { if (this.plans.get(planId)?.familyId === familyId) this.plans.delete(planId); }
   async putBrief(b: FamilyBrief) { this.briefs.set(b.briefId, b); }
   async listBriefs(elderId: string) { return [...this.briefs.values()].filter((b) => b.elderId === elderId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); }
+  async putBridge(b: Bridge) { this.bridges.set(b.bridgeId, b); }
+  async getBridge(id: string) { return this.bridges.get(id); }
+  async listBridges(elderId: string) { return [...this.bridges.values()].filter((b) => b.elderId === elderId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); }
+  async putService(s: HouseholdService) { this.services.set(s.serviceId, s); }
+  async listServices(elderId: string) { return [...this.services.values()].filter((s) => s.elderId === elderId).sort((a, b) => a.createdAt.localeCompare(b.createdAt)); }
+  async putServiceLog(l: ServiceLog) { this.serviceLogs.set(`${l.elderId}#${l.serviceId}#${l.date}`, l); }
+  async listServiceLogs(elderId: string, since?: string) { return [...this.serviceLogs.values()].filter((l) => l.elderId === elderId && (!since || l.date >= since)).sort((a, b) => a.date.localeCompare(b.date)); }
+  async putHisaabPayment(p: HisaabPayment) { this.hisaab.set(`${p.elderId}#${p.serviceId}#${p.month}`, p); }
+  async listHisaabPayments(elderId: string) { return [...this.hisaab.values()].filter((p) => p.elderId === elderId); }
+  async putLabTest(t: LabTest) { this.labTests.set(`${t.elderId}#${t.testId}`, t); }
+  async listLabTests(elderId: string) { return [...this.labTests.values()].filter((t) => t.elderId === elderId); }
+  async putFastDay(f: FastDay) { this.fastDays.set(`${f.elderId}#${f.date}`, f); }
+  async listFastDays(elderId: string) { return [...this.fastDays.values()].filter((f) => f.elderId === elderId).sort((a, b) => a.date.localeCompare(b.date)); }
+  async putHealthCheck(h: HealthCheck) { this.healthChecks.set(h.checkId, h); }
+  async listHealthChecks(elderId: string) { return [...this.healthChecks.values()].filter((h) => h.elderId === elderId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); }
   async putNeed(n: Need) { this.needs.set(n.needId, n); }
   async getNeed(elderId: string, needId: string) { const n = this.needs.get(needId); return n?.elderId === elderId ? n : undefined; }
   async listNeeds(elderId: string) { return [...this.needs.values()].filter((n) => n.elderId === elderId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); }
@@ -173,7 +195,8 @@ export class MemoryRepo implements Repo {
     for (const [k, v] of this.vendors) if (v.familyId === familyId) this.vendors.delete(k);
     for (const [k, e] of this.errands) if (e.familyId === familyId) this.errands.delete(k);
     for (const [k, a] of this.automations) if (a.familyId === familyId) this.automations.delete(k);
-    dropByElder(this.advisories); dropByElder(this.briefs);
+    dropByElder(this.advisories); dropByElder(this.briefs); dropByElder(this.bridges); dropByElder(this.services); dropByElder(this.serviceLogs);
+    dropByElder(this.hisaab); dropByElder(this.labTests); dropByElder(this.fastDays); dropByElder(this.healthChecks);
     for (const [k, b] of this.bills) if (b.familyId === familyId) this.bills.delete(k);
     for (const [k, p] of this.plans) if (p.familyId === familyId) this.plans.delete(k);
     for (const [k, a] of this.alerts) if (a.familyId === familyId) this.alerts.delete(k);
@@ -187,5 +210,6 @@ export class MemoryRepo implements Repo {
     this.turns.clear(); this.consents = []; this.reminders.clear(); this.familyCalls = []; this.nudges.clear(); this.digests = []; this.appointments.clear(); this.occasions.clear(); this.vitals.clear(); this.needs.clear();
     this.stories.clear(); this.storyAsks.clear(); this.games.clear(); this.vendors.clear(); this.errands.clear();
     this.automations.clear(); this.advisories.clear(); this.bills.clear(); this.plans.clear(); this.briefs.clear();
+    for (const m of [this.bridges, this.services, this.serviceLogs, this.hisaab, this.labTests, this.fastDays, this.healthChecks]) m.clear();
   }
 }

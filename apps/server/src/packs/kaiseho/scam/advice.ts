@@ -5,7 +5,7 @@ import type { Lang, ScamPattern } from "@kaiseho/shared";
  * gets a ready line instead of improvising. Hindi and Kannada lines need a native speaker's polish.
  * Kept short: the agent paraphrases them in conversation.
  */
-type AdviceTable = Record<Lang, Partial<Record<ScamPattern, string>> & { default: string }>;
+type AdviceTable = Partial<Record<Lang, Partial<Record<ScamPattern, string>> & { default: string }>> & { en: Partial<Record<ScamPattern, string>> & { default: string } };
 
 export const ADVICE: AdviceTable = {
   en: {

@@ -149,7 +149,7 @@ function ForClaude() {
             <p className="mt-2 font-display text-xl font-semibold">Settings → Connectors → Add custom connector</p>
             <code className="mt-4 block overflow-x-auto rounded-xl bg-ink/[0.06] px-4 py-3 font-mono text-[12.5px] ring-1 ring-sand">https://&lt;your-kaiseho&gt;/mcp/family?token=…</code>
             <div className="mt-5 grid grid-cols-3 gap-3 text-center">
-              {[["27", "agent tools"], ["56", "family tools"], ["4", "MCP doors"]].map(([n, l]) => <div key={l} className="rounded-2xl bg-ink/[0.03] p-3 ring-1 ring-sand"><p className="font-display text-3xl font-semibold"><span className="k-grad-text">{n}</span></p><p className="k-label mt-1 text-[9px] text-muted">{l}</p></div>)}
+              {[["32", "agent tools"], ["70", "family tools"], ["7", "voice agents"]].map(([n, l]) => <div key={l} className="rounded-2xl bg-ink/[0.03] p-3 ring-1 ring-sand"><p className="font-display text-3xl font-semibold"><span className="k-grad-text">{n}</span></p><p className="k-label mt-1 text-[9px] text-muted">{l}</p></div>)}
             </div>
             <Link href="/app/connect" className="mt-5 inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-saffron hover:underline">Get your connector link <ArrowUpRight className="size-4" /></Link>
           </div>

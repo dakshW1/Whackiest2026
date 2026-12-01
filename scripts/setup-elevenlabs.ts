@@ -40,7 +40,10 @@ const BASE = env.ELEVENLABS_API_BASE || "https://api.elevenlabs.io";
 const PUBLIC = (env.PUBLIC_BASE_URL || "").replace(/\/$/, "");
 const LLM_OVERRIDE = process.env.ELEVENLABS_LLM;
 const LLM = LLM_OVERRIDE || "gemini-2.5-flash";
-const LANGUAGE = process.env.ELEVENLABS_AGENT_LANGUAGE || "hi"; // "kn" once Kannada is tested on day one
+const LANGUAGE = process.env.ELEVENLABS_AGENT_LANGUAGE || "en"; // English by default; agents switch to her language automatically
+/** v4 Turbo speaks 90+ languages incl. Kannada, Telugu, Marathi, Bengali, Gujarati, Malayalam, Punjabi. */
+const TEAM_TTS = process.env.ELEVENLABS_TEAM_TTS || "eleven_v4_turbo";
+const EXTRA_LANGS = ["hi", "kn", "ta", "te", "mr", "bn", "gu", "ml", "pa"];
 const TTS_OVERRIDE = process.env.ELEVENLABS_AGENT_TTS;
 const TTS_MODEL = TTS_OVERRIDE || "eleven_flash_v2_5";
 
@@ -158,8 +161,27 @@ const CALLER_PLACEHOLDERS = {
   follow_ups: "Knee pain after climbing the temple stairs; Kamala aunty's cataract surgery on Friday",
   family_messages: '[{"id":"msg_ravi_sunday","from":"Ravi","text":"I\'ll visit on Sunday"}]',
   last_call_summary: "Yesterday: slept well, took all medicines, mild knee pain.",
-  weather_note: "Sunny, 31°C in Mysuru", reminder_text: "", scam_drill: "none", privacy_note: "none", occasions: "none", pension_note: "none", today_topics: "What did she cook today?", vitals_note: "none", needs_update: "none", story_prompt: "none", brain_game: "none", voice_style: "WARM: she enjoys chatting.", errands_note: "none", advisory_note: "none", family_plans_note: "none", bills_note: "none",
+  weather_note: "Sunny, 31°C in Mysuru", reminder_text: "", scam_drill: "none", privacy_note: "none", occasions: "none", pension_note: "none", today_topics: "What did she cook today?", vitals_note: "none", needs_update: "none", story_prompt: "none", brain_game: "none", voice_style: "PRECISE: short and to the point.", errands_note: "none", advisory_note: "none", family_plans_note: "none", bills_note: "none",
+  household_note: "none", fasting_note: "none", lab_note: "none", health_check_note: "none",
+  elder_phone: "+910000000000", primary_name: "Ravi", primary_phone: "+910000000001", secondary_name: "Priya", secondary_phone: "+910000000002",
+  neighbour_name: "Kamala aunty", neighbour_phone: "+910000000003", caller_name: "none", family_status: "none", vendor_note: "none",
+  agent_team: "Sehat Didi (health), Chaukidar (scams), Munshi ji (bills, pension, errands)",
+  greeting: "Hello Amma, this is Saathi from KaiseHo, Ravi's AI helper. How are you today?",
 };
+
+/** Same first line in every language: the server writes {{greeting}} in her language (or for whoever called in). */
+const LANGUAGE_PRESETS = Object.fromEntries(EXTRA_LANGS.map((l) => [l, { overrides: { agent: { first_message: "{{greeting}}", language: l } } }]));
+const sys = (t: string, params: Record<string, unknown> = {}) => ({ type: "system", name: t, description: "", params: { system_tool_type: t, ...params } });
+/** Setu: warm conference transfers to whoever the call needs (numbers arrive as dynamic variables). */
+const FAMILY_TRANSFERS = sys("transfer_to_number", {
+  transfers: [],
+  transfer_rules: [
+    ["{{primary_phone}}", "She asks to talk to her son/primary contact ({{primary_name}}), says yes to being connected, or it's an emergency and connect_family said transfer_needed for primary."],
+    ["{{secondary_phone}}", "She asks to talk to {{secondary_name}}, or connect_family said transfer_needed for secondary, or the primary didn't answer in an emergency."],
+    ["{{neighbour_phone}}", "Emergency and no family member could be reached: connect the neighbour {{neighbour_name}}."],
+    ["{{elder_phone}}", "A family member called in (call_reason inbound_family) and asked to be connected to her."],
+  ].map(([dest, condition]) => ({ condition, provider_configs: [{ type: "twilio", config: { type: "twilio_warm_conference_transfer", transfer_destination: { type: "phone", destination: dest } } }] })),
+});
 const FIRST_MESSAGE: Record<string, string> = {
   kn: "ನಮಸ್ಕಾರ {{preferred_name}}! ನಾನು KaiseHo, {{family_contact_name}} ಅವರ AI ಸಹಾಯಕ. ಹೇಗಿದ್ದೀರಾ?",
   hi: "नमस्ते {{preferred_name}}! मैं KaiseHo हूँ, {{family_contact_name}} का AI सहायक। आज आपकी तबीयत कैसी है?",
@@ -199,7 +221,8 @@ function keepDashboardChoices(cfg: Record<string, any>, existing: Record<string,
   if (!existing) return cfg;
   const out = structuredClone(cfg);
   if (!LLM_OVERRIDE && existing.agent?.prompt?.llm) out.agent.prompt.llm = existing.agent.prompt.llm;
-  if (!TTS_OVERRIDE && existing.tts?.model_id) out.tts.model_id = existing.tts.model_id;
+  // The multilingual team model always wins (English-only models can't switch languages).
+  if (!TTS_OVERRIDE && existing.tts?.model_id && out.tts?.model_id !== TEAM_TTS) out.tts.model_id = existing.tts.model_id;
   return out;
 }
 
@@ -286,19 +309,78 @@ async function main() {
   const clinicMcp = await ensureMcp("ELEVENLABS_MCP_CLINIC_SERVER_ID", "KaiseHo Clinic Tools", "/mcp/clinic", env.CLINIC_MCP_TOKEN);
   const errandMcp = await ensureMcp("ELEVENLABS_MCP_ERRAND_SERVER_ID", "KaiseHo Errand Tools", "/mcp/errand", env.ERRAND_MCP_TOKEN);
 
+  // ---- the agent team: Saathi (caller) + Sehat Didi, Chaukidar, Munshi ji (specialists, own voices) ----
+  const specialistsMd = read("agent/kaiseho-specialists.prompt.md");
+  const fenced = (name: string) => { const m = specialistsMd.match(new RegExp(`## ${name}\\s+\`\`\`\\r?\\n([\\s\\S]*?)\`\`\``)); if (!m) throw new Error(`specialist prompt "${name}" not found`); return m[1].trim(); };
+  const TEAM = [
+    { key: "ELEVENLABS_SEHAT_AGENT_ID", name: "kaiseho-sehat", label: "Sehat Didi", voice: "EXAVITQu4vr4xnSDxMaL", prompt: fenced("sehat"), back: "Her health question is handled (fine or watch), or she wants to talk about something else." },
+    { key: "ELEVENLABS_CHAUKIDAR_AGENT_ID", name: "kaiseho-chaukidar", label: "Chaukidar", voice: "pqHfZKP75CvOlQylNhV4", prompt: fenced("chaukidar"), back: "The scam is explained, she knows what to do, and she doesn't want to talk to family right now." },
+    { key: "ELEVENLABS_MUNSHI_AGENT_ID", name: "kaiseho-munshi", label: "Munshi ji", voice: "cjVigY5qzO86Huf0OWal", prompt: fenced("munshi"), back: "The bill, pension, paperwork or order is handled." },
+  ];
+  const teamConfig = (prompt: string, voiceId: string, firstMessage: string, tools: Record<string, unknown>, tts = TEAM_TTS) => ({
+    agent: {
+      first_message: firstMessage, language: LANGUAGE,
+      prompt: { prompt, llm: LLM, mcp_server_ids: [agentMcp], built_in_tools: tools },
+      dynamic_variables: { dynamic_variable_placeholders: { ...CALLER_PLACEHOLDERS, language: "English" } },
+    },
+    language_presets: Object.fromEntries(EXTRA_LANGS.map((l) => [l, { overrides: { agent: { first_message: firstMessage, language: l } } }])),
+    tts: { voice_id: voiceId, model_id: tts },
+    conversation: { max_duration_seconds: Number(process.env.ELEVENLABS_MAX_CALL_SECONDS || 360) },
+    turn: { turn_timeout: 10, turn_eagerness: "normal" },
+  });
+  const teamIds: Record<string, string> = {};
+  for (const t of TEAM) {
+    const first = { "kaiseho-sehat": "I'm Sehat Didi, KaiseHo's health helper. Tell me what you're feeling.", "kaiseho-chaukidar": "I'm Chaukidar, KaiseHo's scam guard. Tell me exactly what they said.", "kaiseho-munshi": "I'm Munshi ji. Let's sort this out together." }[t.name]!;
+    try {
+      teamIds[t.key] = await upsertAgent(t.key, t.name, teamConfig(t.prompt, t.voice, first, { end_call: sys("end_call"), language_detection: sys("language_detection"), transfer_to_number: FAMILY_TRANSFERS }));
+    } catch (err) {
+      console.log(`  (${t.name}: ${TEAM_TTS} rejected, retrying with eleven_flash_v2_5)`);
+      teamIds[t.key] = await upsertAgent(t.key, t.name, { ...teamConfig(t.prompt, t.voice, first, { end_call: sys("end_call"), language_detection: sys("language_detection"), transfer_to_number: FAMILY_TRANSFERS }, "eleven_flash_v2_5"), language_presets: { hi: { overrides: { agent: { first_message: first, language: "hi" } } }, ta: { overrides: { agent: { first_message: first, language: "ta" } } } } });
+    }
+  }
+
   const callerPrompt = read("agent/kaiseho-caller.prompt.md");
+  const callerTools = {
+    end_call: sys("end_call"),
+    language_detection: sys("language_detection"),
+    transfer_to_number: FAMILY_TRANSFERS,
+    transfer_to_agent: sys("transfer_to_agent", { transfers: TEAM.map((t) => ({
+      agent_id: teamIds[t.key], delay_ms: 0, enable_transferred_agent_first_message: true,
+      condition: { "kaiseho-sehat": "Any symptom, new or worse pain, dizziness, weakness, fever, a fall, confusion, slurred speech, or health_check_note asks for a check.", "kaiseho-chaukidar": "She mentions a suspicious call or message: police, CBI, courier, KYC, OTP, a prize, power cut tonight, a relative needing money.", "kaiseho-munshi": "Bills, pension, bank, documents, life certificate, or an order from her shops that needs back-and-forth." }[t.name],
+    })) }),
+  };
   const callerId = await upsertAgent("ELEVENLABS_AGENT_ID", "kaiseho-caller", {
     agent: {
-      first_message: FIRST_MESSAGE[LANGUAGE] ?? FIRST_MESSAGE.hi,
+      first_message: "{{greeting}}",
       language: LANGUAGE,
-      prompt: { prompt: callerPrompt, llm: LLM, mcp_server_ids: [agentMcp] },
-      dynamic_variables: { dynamic_variable_placeholders: { ...CALLER_PLACEHOLDERS, language: { kn: "Kannada", hi: "Hindi", en: "English" }[LANGUAGE] ?? "Hindi" } },
+      prompt: { prompt: callerPrompt, llm: LLM, mcp_server_ids: [agentMcp], built_in_tools: callerTools },
+      dynamic_variables: { dynamic_variable_placeholders: { ...CALLER_PLACEHOLDERS, language: "English" } },
     },
-    tts: { voice_id: voice, model_id: TTS_MODEL },
-    // Test-time cap saves credits: ELEVENLABS_MAX_CALL_SECONDS=90 pnpm setup:elevenlabs (demo: 300)
-    conversation: { max_duration_seconds: Number(process.env.ELEVENLABS_MAX_CALL_SECONDS || 300) },
-    turn: { turn_timeout: 12, turn_eagerness: "patient" },
-  }, { data_collection: DATA_COLLECTION, evaluation: { criteria: EVAL_CRITERIA } });
+    language_presets: LANGUAGE_PRESETS,
+    tts: { voice_id: voice, model_id: TEAM_TTS },
+    // Test-time cap saves credits: ELEVENLABS_MAX_CALL_SECONDS=90 pnpm setup:elevenlabs (demo: 360)
+    conversation: { max_duration_seconds: Number(process.env.ELEVENLABS_MAX_CALL_SECONDS || 360) },
+    turn: { turn_timeout: 10, turn_eagerness: "normal" },
+  }, { data_collection: DATA_COLLECTION, evaluation: { criteria: EVAL_CRITERIA }, overrides: { enable_conversation_initiation_client_data_from_webhook: true } });
+  console.log("✓ Saathi: English first, switches to " + EXTRA_LANGS.join(", ") + " automatically; hands over to " + TEAM.map((t) => t.label).join(", "));
+
+  // Specialists hand back to Saathi when they're done.
+  for (const t of TEAM) {
+    await el("PATCH", `/v1/convai/agents/${teamIds[t.key]}`, { conversation_config: { agent: { prompt: { prompt: t.prompt, llm: LLM, mcp_server_ids: [agentMcp], built_in_tools: {
+      end_call: sys("end_call"), language_detection: sys("language_detection"), transfer_to_number: FAMILY_TRANSFERS,
+      transfer_to_agent: sys("transfer_to_agent", { transfers: [{ agent_id: callerId, condition: t.back, delay_ms: 0, enable_transferred_agent_first_message: false }] }),
+    } } } } }).then(() => console.log(`✓ ${t.label} (${t.name}) hands back to Saathi`)).catch((err) => console.log(`! ${t.label}: couldn't add the hand-back (${(err as Error).message.slice(0, 160)})`));
+  }
+
+  // Inbound calls: ElevenLabs asks our server who's calling (Amma / a child / a shop) before the agent speaks.
+  try {
+    const secret = env.ELEVENLABS_INIT_SECRET || (await import("node:crypto")).randomBytes(24).toString("base64url");
+    if (!env.ELEVENLABS_INIT_SECRET) saveEnv("ELEVENLABS_INIT_SECRET", secret);
+    await el("PATCH", "/v1/convai/settings", { conversation_initiation_client_data_webhook: { url: `${PUBLIC}/webhooks/elevenlabs/init`, request_headers: { "x-kaiseho-init": secret } } });
+    console.log(`✓ Inbound calls: caller lookup webhook → ${PUBLIC}/webhooks/elevenlabs/init`);
+  } catch (err) {
+    console.log(`! Couldn't set the inbound webhook automatically: ${(err as Error).message.slice(0, 200)}`);
+  }
 
   const briefingPrompt = extractFenced(read("agent/kaiseho-briefing.prompt.md"));
   await upsertAgent("ELEVENLABS_BRIEFING_AGENT_ID", "kaiseho-briefing", {
@@ -342,7 +424,9 @@ async function main() {
         first_line: "Namaskara! I'm an AI assistant from KaiseHo, calling for Lakshmi Amma at 4th Cross, Saraswathipuram, Mysuru. I'd like to book a gas cylinder refill, please.",
       } },
     },
-    tts: { voice_id: voice, model_id: TTS_MODEL },
+    // Shops speak Kannada, Hindi, Tamil…: multilingual like the rest of the team.
+    language_presets: Object.fromEntries(EXTRA_LANGS.map((l) => [l, { overrides: { agent: { first_message: "{{first_line}}", language: l } } }])),
+    tts: { voice_id: voice, model_id: TEAM_TTS },
     conversation: { max_duration_seconds: 150 },
     turn: { turn_timeout: 8 },
   }, {

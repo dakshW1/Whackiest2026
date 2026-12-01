@@ -347,6 +347,8 @@ export interface CreateErrandInput {
   byName?: string;
   /** Follow-ups KaiseHo creates itself (e.g. "where is the delivery?") are pre-approved. */
   preApproved?: string;
+  /** Automations on a demo server: never auto-dial, always wait for a family tap. */
+  noDial?: boolean;
 }
 
 export async function createErrand(elder: Elder, input: CreateErrandInput): Promise<{ errand: Errand; merged: boolean }> {
@@ -405,7 +407,7 @@ export async function createErrand(elder: Elder, input: CreateErrandInput): Prom
     e.status = "queued"; e.approvedBy = input.preApproved;
   } else if (isHuman(input.requestedBy)) {
     e.status = "queued"; e.approvedBy = input.byName ?? input.requestedBy;
-  } else if (v.standing?.autoApprove && servedBefore && standingUsed < v.standing.maxPerMonth) {
+  } else if (!input.noDial && v.standing?.autoApprove && servedBefore && standingUsed < v.standing.maxPerMonth) {
     e.status = "queued"; e.approvedBy = `standing:${v.vendorId}`;
   }
 
@@ -569,6 +571,7 @@ export async function recordBooked(elder: Elder, errandId: string, o: { etaLocal
     summary: `Booked with ${e.vendorName}: ${etaSpoken}${o.price ? `, ₹${o.price}` : ""}.`,
     etaLocalIso: eta, etaSpoken: clean(etaSpoken).slice(0, 80), price: o.price, reference: o.reference ? clean(o.reference).slice(0, 20) : undefined,
   });
+  if (e.kind === "lab") await (await import("./careplus")).onLabErrand(elder, e).catch(() => {});
   if (eta) await automationEvent(elder, "errand.booked", { shop: e.vendorName, kind: e.kind, eta, etaText: o.etaText }, { note: `Added "${e.kind === "gas" ? "Gas cylinder" : "Delivery"} from ${e.vendorName}" (${etaSpoken}) to the family calendar` }).catch(() => []);
   // Her list: the shop is arranging it (she hears the details from errands_note, not twice).
   const repo = getRepo();
@@ -664,6 +667,7 @@ export async function markDelivered(elder: Elder, errandId: string, by: "elder" 
       if (n && n.status !== "done") { await completeNeed(elder, id, short(e)); if (by === "elder") await repo.putNeed({ ...(await repo.getNeed(elder.elderId, id))!, elderToldStatus: "done" }); }
     }
     await refreshErrandCards(e, elder);
+    if (e.kind === "lab") await (await import("./careplus")).onLabErrand(elder, e).catch(() => {});
     return { errand: e };
   }
   const said = note ? redactPII(note).slice(0, 160) : "";

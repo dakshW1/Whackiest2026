@@ -32,10 +32,10 @@ async function tg(method: string, payload: Record<string, unknown>): Promise<Rec
 }
 
 /** Sends a message and returns its message_id (null on failure), so taps can edit it in place later. */
-export async function sendTelegramMsg(chatId: string, html: string, buttons?: InlineButton[][], opts: { forceReply?: string } = {}): Promise<number | null> {
+export async function sendTelegramMsg(chatId: string, html: string, buttons?: InlineButton[][], opts: { forceReply?: string; keyboard?: Record<string, unknown> } = {}): Promise<number | null> {
   const r = await tg("sendMessage", {
-    chat_id: chatId, text: html, parse_mode: "HTML", disable_web_page_preview: true,
-    ...(buttons?.length ? { reply_markup: { inline_keyboard: buttons } } : opts.forceReply ? { reply_markup: { force_reply: true, input_field_placeholder: opts.forceReply.slice(0, 64) } } : {}),
+    chat_id: chatId, text: html, parse_mode: "HTML", link_preview_options: { is_disabled: true },
+    ...(buttons?.length ? { reply_markup: { inline_keyboard: buttons } } : opts.keyboard ? { reply_markup: opts.keyboard } : opts.forceReply ? { reply_markup: { force_reply: true, input_field_placeholder: opts.forceReply.slice(0, 64) } } : {}),
   });
   return r && typeof r.message_id === "number" ? r.message_id : r ? 0 : null;
 }

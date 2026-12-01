@@ -49,6 +49,8 @@ const T2_LIMITS: Record<string, { perCall?: number; perDay?: number }> = {
   add_vendor: { perDay: 5 },
   // Automations
   set_automation: { perDay: 20 },
+  // Family line: real phone calls, so rate-limited.
+  connect_me_to_elder: { perDay: 12 }, join_live_call: { perDay: 12 }, start_family_call: { perDay: 4 }, start_story_call: { perDay: 4 }, book_lab_test: { perDay: 3 },
   try_automation: { perDay: 12 },
 };
 
@@ -61,6 +63,7 @@ export const N8N_ALLOWED = new Set([
   "list_elders", "get_status", "get_weekly_summary", "get_trends", "get_vitals", "get_needs", "get_appointments", "get_errands", "get_alerts",
   "get_doctor_brief", "get_pension_status", "get_refills", "get_bills", "get_family_plans", "get_family_brief", "get_automations",
   "set_day_advisory", "read_bill", "add_need_for_elder", "add_family_plan", "mark_bill_paid",
+  "get_family_line", "get_hisaab", "get_lab_tests", "get_health_checks", "log_household_for_elder",
 ]);
 const N8N_PER_HOUR = 60;
 const counters = new Map<string, number>();

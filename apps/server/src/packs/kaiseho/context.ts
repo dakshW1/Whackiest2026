@@ -1,4 +1,4 @@
-import type { Elder, Slot } from "@kaiseho/shared";
+import { LANG_NAME, type Elder, type Slot } from "@kaiseho/shared";
 import { localDate } from "../../engine/ids";
 import { weatherNote } from "../../engine/weather";
 import { getRepo } from "../../repo";
@@ -14,16 +14,31 @@ import { errandsNote } from "./errands";
 import { advisoryNote } from "./automations";
 import { familyPlansNote } from "./plans";
 import { billsNote } from "./bills";
+import { householdNote } from "./household";
+import { fastingNote, healthCheckNote, labNote } from "./careplus";
 
 /**
  * Context builder (plan.md Section 12.3): everything the agent needs, pushed as
  * ElevenLabs dynamic variables at call start, so the first 30 s need zero tool calls.
  * All values are strings (lists JSON-encoded). Private memories contribute topics only.
  */
-const LANG_NAME = { kn: "Kannada", hi: "Hindi", en: "English" } as const;
 const SLOT_WORDS: Record<Slot, string> = { morning: "after breakfast", afternoon: "after lunch", evening: "in the evening", night: "after dinner" };
 
 export type DynamicVariables = Record<string, string>;
+
+/** The agent's first line, in her language (English by default). n = her name, f = the family contact. */
+export const GREETING: Record<string, (n: string, f: string) => string> = {
+  en: (n, f) => `Hello ${n}, this is Saathi from KaiseHo, ${f}'s AI helper. How are you today?`,
+  hi: (n, f) => `नमस्ते ${n}, मैं KaiseHo से साथी हूँ, ${f} की AI सहायक। आज आप कैसी हैं?`,
+  kn: (n, f) => `ನಮಸ್ಕಾರ ${n}, ನಾನು KaiseHo ಇಂದ ಸಾಥಿ, ${f} ಅವರ AI ಸಹಾಯಕಿ. ಇವತ್ತು ಹೇಗಿದ್ದೀರಾ?`,
+  ta: (n, f) => `வணக்கம் ${n}, நான் KaiseHo-விலிருந்து சாத்தி, ${f} அவர்களின் AI உதவியாளர். இன்று எப்படி இருக்கிறீர்கள்?`,
+  te: (n, f) => `నమస్కారం ${n}, నేను KaiseHo నుండి సాథి, ${f} గారి AI సహాయకురాలిని. ఈ రోజు ఎలా ఉన్నారు?`,
+  mr: (n, f) => `नमस्कार ${n}, मी KaiseHo कडून साथी, ${f} यांची AI मदतनीस. आज तुम्ही कशा आहात?`,
+  bn: (n, f) => `নমস্কার ${n}, আমি KaiseHo থেকে সাথী, ${f}-এর AI সহায়ক। আজ কেমন আছেন?`,
+  gu: (n, f) => `નમસ્તે ${n}, હું KaiseHo તરફથી સાથી, ${f}ની AI સહાયક. આજે તમે કેમ છો?`,
+  ml: (n, f) => `നമസ്കാരം ${n}, ഞാൻ KaiseHo-യിൽ നിന്ന് സാഥി, ${f}-ന്റെ AI സഹായി. ഇന്ന് സുഖമാണോ?`,
+  pa: (n, f) => `ਸਤ ਸ੍ਰੀ ਅਕਾਲ ${n}, ਮੈਂ KaiseHo ਤੋਂ ਸਾਥੀ, ${f} ਦੀ AI ਸਹਾਇਕ। ਅੱਜ ਤੁਸੀਂ ਕਿਵੇਂ ਹੋ?`,
+};
 
 export async function buildContext(
   elder: Elder,
@@ -35,6 +50,9 @@ export async function buildContext(
   const today = localDate(elder.tz);
   const members = await repo.listMembers(elder.familyId);
   const primary = members.find((m) => m.role === "primary");
+  const secondary = members.find((m) => m.role === "secondary");
+  const neighbour = members.find((m) => m.role === "neighbour");
+  const isDaily = reason === "daily" || reason === "checkin" || reason === "inbound";
 
   const meds = (await repo.listMedications(elder.elderId)).filter((m) => m.active);
   const medsToday = meds.flatMap((m) => m.slots.map((s) => `${m.name} ${m.dose} ${SLOT_WORDS[s]}`));
@@ -91,9 +109,22 @@ export async function buildContext(
     occasions: reason === "reminder" || reason === "quicktest" ? "none" : await occasionsNote(elder, today),
     story_prompt: reason === "daily" || reason === "checkin" ? await storyPrompt(elder, today) : "none",
     brain_game: await gameNote(elder, reason, today),
-    voice_style: elder.voiceStyle === "clear"
-      ? "CLEAR: she prefers short, to-the-point calls. Friendly but efficient: little small talk, one topic at a time, aim for under 2 minutes. Skip the memory question unless she starts chatting."
-      : "WARM: she enjoys chatting. Take your time, small talk, react with feeling, follow her stories.",
+    voice_style: elder.voiceStyle === "warm"
+      ? "WARM: she enjoys chatting. Take your time, react with feeling, follow her stories; still get every task done."
+      : "PRECISE: short and to the point. One question at a time, no filler, no repeating what she said. Aim for 90 seconds unless something needs care.",
+    household_note: isDaily ? await householdNote(elder) : "none",
+    fasting_note: reason === "reminder" ? "none" : await fastingNote(elder),
+    lab_note: reason === "reminder" ? "none" : await labNote(elder),
+    health_check_note: isDaily ? await healthCheckNote(elder) : "none",
+    elder_phone: elder.phone,
+    primary_name: primary?.name ?? "the family", primary_phone: primary?.phone ?? "",
+    secondary_name: secondary?.name ?? "none", secondary_phone: secondary?.phone ?? "",
+    neighbour_name: neighbour?.name ?? "none", neighbour_phone: neighbour?.phone ?? "",
+    caller_name: "none", family_status: "none", vendor_note: "none",
+    greeting: reason === "inbound"
+      ? `${(GREETING[elder.primaryLanguage] ?? GREETING.en)(elder.preferredName, primary?.name ?? "your family").split(/[,،]/)[0]}! KaiseHo here. Is everything all right, or can I do something for you?`
+      : (GREETING[elder.primaryLanguage] ?? GREETING.en)(elder.preferredName, primary?.name ?? "your family"),
+    agent_team: "Sehat Didi (health worries, symptoms, stroke check), Chaukidar (suspicious calls, scams, OTP/KYC), Munshi ji (bills, pension, bank, paperwork, shop orders)",
     privacy_note: privateTopics.length ? `She asked to keep some ${[...new Set(privateTopics)].join("/")} topics private. Never bring them up or share them.` : "none",
   };
 }
