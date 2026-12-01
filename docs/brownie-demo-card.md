@@ -90,6 +90,84 @@ Press **Enter**.
 
 ---
 
+## What runs behind each Enter
+
+`pnpm whack demo` only runs normal git commands; our hooks do the rest. These are the real commands, in order (from `tools/whackiest/demo.mjs`). A judge can type them in any repo with our hooks and get the same results.
+
+**Setup (before Step 1), in a new temp folder:**
+```
+git init -b main
+git config core.hooksPath .githooks          # switch on our 3 hooks
+# copy tools/whackiest/ and .githooks/ in
+git add -A
+WHACK_SKIP=1 git commit -m "checkpoint: start the demo repository"
+```
+
+**Step 1: commit messages that write themselves**
+```
+# create src/festivals.ts (a new file with 2 new functions)
+git add -A
+git commit
+```
+→ `pre-commit` reads the change: **whack**.
+→ `prepare-commit-msg` writes the suggested message into the editor.
+→ The message is saved as-is, and `commit-msg` checks it.
+
+```
+# add a safety check: if (!festival?.trim()) …
+git add -A
+git commit -m "handle an empty festival name"
+```
+→ The keyword is added for you: **unbreak: handle an empty festival name**.
+
+```
+# add one more line to the file
+git add -A
+git commit        # in the editor, the first line is replaced with "added stuff"
+```
+→ `commit-msg` **blocks** it, because it has no keyword.
+
+```
+git reset --hard  # throw that attempt away
+```
+
+**Step 2: tricky changes**
+```
+# create components/FestivalBanner.tsx and docs/festivals.md
+git add -A
+pnpm whack        # answers: s (split), y, y
+```
+Behind `[s]plit`, `pnpm whack` runs:
+```
+git reset
+git add components/FestivalBanner.tsx   →  git commit   (whack: add festival banner in components)
+git add docs/festivals.md               →  git commit   (scribble: document festivals in docs)
+```
+
+**Step 3: a README for this project**
+```
+pnpm whack readme --check    # reads our real repo; changes nothing
+```
+On GitHub, the Action (`.github/workflows/readme.yml`) runs this on every push:
+```
+node tools/whackiest/cli.mjs readme --write
+git commit -m "scribble: refresh README from the project's contents"   # only if README.md changed
+git push
+```
+
+**At the end:** the temp folder is deleted. Nothing was committed or pushed to our repository.
+
+## Try it by hand in our repo
+
+```
+git add <file>
+git commit            # see the suggestion in the editor
+pnpm whack suggest    # show the keyword and message without committing
+pnpm whack            # accept / edit / change keyword / split
+```
+
+---
+
 **If something goes wrong:**
 - **It gets stuck:** press **Ctrl + C** and run `pnpm whack demo` again. It cleans up after itself.
 - **`pnpm whack demo` says "usage"** instead of starting: run `git checkout main` and `git pull`, then try again.
